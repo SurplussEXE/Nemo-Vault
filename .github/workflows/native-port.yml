@@ -26,6 +26,13 @@ jobs:
           ref: cc8ab2ea5654c15673ca3095fee461c88429a0c3
           path: upstream/codex
           persist-credentials: false
+      - name: Check out pinned MXC source for platform compile guard
+        uses: actions/checkout@v4
+        with:
+          repository: microsoft/mxc
+          ref: d666552e8d88074f337ac522973341221f5f15cb
+          path: upstream/mxc
+          persist-credentials: false
       - name: Free unused hosted-runner disk
         run: |
           sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost

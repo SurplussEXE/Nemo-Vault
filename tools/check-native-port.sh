@@ -30,6 +30,8 @@ rustc +"$toolchain" -V
 capture_lock() {
     git diff -- Cargo.lock > "$report/Cargo.lock.diff"
     git diff -- app-server/Cargo.toml > "$report/android-openssl.patch"
+    git diff -- Cargo.toml > "$report/mxc-dependency.patch"
+    git -C ../../mxc diff -- src/mxc-sdk/src/core/mxc_engine/dispatch.rs > "$report/mxc-platform.patch"
     if test -f Cargo.lock; then cp Cargo.lock "$report/Cargo.lock"; fi
 }
 trap capture_lock EXIT
@@ -47,6 +49,33 @@ assert "openssl-sys" not in android
 with p.open("a") as f:
     f.write('\n[target.\'cfg(target_os = "android")\'.dependencies.openssl-sys]\nversion = "=0.9.118"\nfeatures = ["vendored"]\n')
 tomllib.loads(p.read_text())
+PY
+# MXC's three calls to desktop-only policy logging are unreachable on Android:
+# ensure_host_supported()? already rejects all streaming execution there.
+# Match the upstream platform cfg ONLY on the logging statements. Never alter
+# support detection, execute any fallback, or claim the Android sandbox works.
+python3 - <<'PY'
+from pathlib import Path
+import tomllib
+p = Path("../../mxc/src/mxc-sdk/src/core/mxc_engine/dispatch.rs")
+s = p.read_text()
+call = "    crate::mxc_engine::run::log_policy_hash(request, logger);"
+assert s.count(call) == 3
+assert "Err(MxcError::unsupported_containment(" in s
+for name in ["spawn_runner", "spawn_pty_runner", "spawn_with_stdio_runner"]:
+    start = s.index("pub fn " + name + "(")
+    check = s.index("ensure_host_supported()?;", start)
+    log = s.index(call, start)
+    assert start < check < log
+s = s.replace(call, '    #[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]\n' + call)
+p.write_text(s)
+manifest = Path("Cargo.toml")
+s = manifest.read_text()
+old = 'mxc-sdk = { git = "https://github.com/microsoft/mxc", rev = "d666552e8d88074f337ac522973341221f5f15cb" }'
+new = 'mxc-sdk = { path = "../../mxc/src/mxc-sdk" }'
+assert s.count(old) == 1
+manifest.write_text(s.replace(old, new))
+tomllib.loads(manifest.read_text())
 PY
 cargo +"$toolchain" check --target aarch64-linux-android -p codex-app-server --bin codex-app-server
 # Passing check proves compilation feasibility only; no APK, runtime, or sandbox claim.
