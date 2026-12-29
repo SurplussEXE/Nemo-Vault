@@ -15,3 +15,5 @@ The first API 29 Google APIs CI run built the APK but repeatedly could not detec
 CI run 52559048879: the API 30 AOSP ATD emulator completed boot (34,073 ms) with working KVM. APK built, installed, and the instrumentation test executed. The engine process exited before responding to initialize (EOFException), so runtime validation FAILED. The next diagnostic reports the child exit code and up to 2 KiB stderr only in the clean offline instrumentation test; the interactive UI does not expose engine stderr. No login or chat work is authorized until this gate passes.
 
 CI run 52560465079: diagnostic APK built successfully; emulator startup failed because the runner had 6007.39 MB available and the default userdata image required 7372.80 MB. No engine test executed in that run. Limit the AVD userdata partition to 3072M and check free disk space before startup.
+
+CI run 52561957515: the emulator still required 7372.80 MB despite the 3072M AVD setting; only 6043 MB remained. Reclaim unneeded preinstalled toolchains on the ephemeral hosted runner and require 9000 MB available before launching. No Codex runtime result was obtained.
