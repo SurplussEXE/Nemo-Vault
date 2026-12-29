@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Compile-check unmodified upstream against Android Bionic. No engine is run.
+# Compile-check pinned upstream source against Android Bionic. No engine is run.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 report="$PWD/native-port-report"
@@ -23,5 +23,13 @@ test -n "$toolchain"
 rustup toolchain install "$toolchain" --profile minimal --component rust-src
 rustup target add --toolchain "$toolchain" aarch64-linux-android
 rustc +"$toolchain" -V
-cargo +"$toolchain" check --locked --target aarch64-linux-android -p codex-app-server --bin codex-app-server
+# Cargo's upstream lockfile needs resolution for the Android target. Allow only a
+# temporary checkout's lockfile to change; preserve the full diff and resolved lock
+# for review even when compile-check fails. Do not update upstream source or auth.
+capture_lock() {
+    git diff -- Cargo.lock > "$report/Cargo.lock.diff"
+    if test -f Cargo.lock; then cp Cargo.lock "$report/Cargo.lock"; fi
+}
+trap capture_lock EXIT
+cargo +"$toolchain" check --target aarch64-linux-android -p codex-app-server --bin codex-app-server
 # Passing check proves compilation feasibility only; no APK, runtime, or sandbox claim.
