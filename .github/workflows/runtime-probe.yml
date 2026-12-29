@@ -68,7 +68,7 @@ jobs:
             df -h "$HOME"
             df -Pm "$HOME" | awk 'NR==2 { if ($4 < 9000) { print "Insufficient free space for emulator userdata"; exit 1 } }'
           disable-animations: true
-          script: gradle --no-daemon :app:connectedDebugAndroidTest
+          script: bash tools/test-android.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -76,5 +76,6 @@ jobs:
           path: |
             app/build/outputs/androidTest-results/
             app/build/reports/androidTests/
+            app/build/runtime-crash/
           if-no-files-found: warn
           retention-days: 7
