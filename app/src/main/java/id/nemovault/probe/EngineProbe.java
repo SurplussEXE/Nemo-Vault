@@ -9,7 +9,10 @@ import java.util.concurrent.*;
 
 /** Read-only compatibility gate. No auth, prompts, shell, raw protocol logs or user data. */
 public final class EngineProbe {
-    public static String run(Context context) throws Exception {
+    public static String run(Context context) throws Exception { return run(context, false); }
+    // Only the instrumentation test may request stderr from the clean, offline profile.
+    static String runForTest(Context context) throws Exception { return run(context, true); }
+    private static String run(Context context, boolean testDiagnostics) throws Exception {
         File binary = new File(context.getApplicationInfo().nativeLibraryDir, "libcodex_probe.so");
         if (!binary.isFile() || !binary.canExecute()) throw new IOException("Packaged engine missing or not executable");
         File home = java.nio.file.Files.createTempDirectory(context.getCacheDir().toPath(), "runtime-probe-").toFile();
@@ -50,7 +53,14 @@ public final class EngineProbe {
             });
             try { return probe.get(45, TimeUnit.SECONDS); }
             catch (TimeoutException e) { probe.cancel(true); throw new IOException("App Server timed out"); }
-            catch (ExecutionException e) { throw new IOException("App Server handshake failed", e.getCause()); }
+            catch (ExecutionException e) {
+                String exit = process.waitFor(500, TimeUnit.MILLISECONDS)
+                        ? Integer.toString(process.exitValue()) : "still running";
+                String detail = "App Server handshake failed; exit=" + exit
+                        + "; cause=" + e.getCause().getClass().getSimpleName();
+                if (testDiagnostics) detail += "; clean-profile stderr: " + diagnosticStderr(home, binary);
+                throw new IOException(detail, e.getCause());
+            }
         } finally {
             if (process != null) {
                 process.destroy();
@@ -58,6 +68,19 @@ public final class EngineProbe {
             }
             reader.shutdownNow();
             remove(home);
+        }
+    }
+    private static String diagnosticStderr(File home, File binary) throws IOException {
+        // Instrumentation uses a fresh profile and no INTERNET permission. No stdout or auth data logged.
+        try (InputStream input = new FileInputStream(new File(home, "stderr.txt"))) {
+            byte[] bytes = new byte[2048];
+            int count = input.read(bytes);
+            if (count <= 0) return "(empty)";
+            String value = new String(bytes, 0, count, StandardCharsets.UTF_8)
+                    .replace(home.getAbsolutePath(), "[profile]")
+                    .replace(binary.getAbsolutePath(), "[engine]")
+                    .replaceAll("[\\p{Cntrl}&&[^\\r\\n\\t]]", "?");
+            return value;
         }
     }
     private static void send(BufferedWriter out, JSONObject message) throws IOException {
