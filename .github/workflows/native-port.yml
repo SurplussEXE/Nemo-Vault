@@ -1,10 +1,5 @@
 name: Android-native Codex port feasibility
 on:
-  push:
-    branches: [main]
-    paths:
-      - '.github/workflows/native-port.yml'
-      - 'tools/check-native-port.sh'
   workflow_dispatch:
 permissions:
   contents: read

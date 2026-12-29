@@ -2,6 +2,7 @@
 # Compile-check pinned upstream source against Android Bionic. No engine is run.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+root="$PWD"
 report="$PWD/native-port-report"
 mkdir -p "$report"
 exec > >(tee "$report/check.log") 2>&1
@@ -77,5 +78,33 @@ assert s.count(old) == 1
 manifest.write_text(s.replace(old, new))
 tomllib.loads(manifest.read_text())
 PY
-cargo +"$toolchain" check --target aarch64-linux-android -p codex-app-server --bin codex-app-server
-# Passing check proves compilation feasibility only; no APK, runtime, or sandbox claim.
+case "${NEMO_NATIVE_MODE:-check}" in
+  check)
+    cargo +"$toolchain" check --target aarch64-linux-android -p codex-app-server --bin codex-app-server
+    ;;
+  build)
+    # Reproduce the Cargo.lock from successful CI run 52575637780 exactly.
+    git -C .. apply --check "$root/native-port/Cargo.lock.patch"
+    git -C .. apply "$root/native-port/Cargo.lock.patch"
+    echo "b84f211bcfc5762df276af900766768921d964f3d8f3a5a6db229fe1a916e92d  Cargo.lock" | sha256sum -c -
+    export CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_DEV_INCREMENTAL=false
+    cargo +"$toolchain" build --locked --target aarch64-linux-android -p codex-app-server --bin codex-app-server
+    out="$root/native-arm64-bin"
+    mkdir -p "$out/licenses"
+    engine="target/aarch64-linux-android/debug/codex-app-server"
+    test -x "$engine"
+    "$bin/llvm-readelf" -h -l -d "$engine" | tee "$report/engine-elf.txt"
+    "$bin/llvm-readelf" -h "$engine" | grep -q 'AArch64'
+    "$bin/llvm-readelf" -l "$engine" | grep -q '/system/bin/linker64'
+    install -m 0755 "$engine" "$out/libcodex_probe.so"
+    if "$bin/llvm-readelf" -d "$engine" | grep -q 'libc++_shared.so'; then
+      install -m 0755 "$ndk/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++_shared.so" "$out/libc++_shared.so"
+    fi
+    cp ../LICENSE "$out/licenses/Codex-LICENSE.txt"
+    cp ../../mxc/LICENSE "$out/licenses/MXC-LICENSE.txt"
+    if test -f ../NOTICE; then cp ../NOTICE "$out/licenses/Codex-NOTICE.txt"; fi
+    (cd "$out"; sha256sum ./*.so > SHA256SUMS; ls -lh ./*.so)
+    ;;
+  *) echo "Unknown native mode" >&2; exit 2 ;;
+esac
+# Neither compile-check nor build proves on-device runtime, authentication, or sandbox.

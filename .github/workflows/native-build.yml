@@ -1,0 +1,104 @@
+name: Android ARM64 native executable and diagnostic APK
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/native-build.yml'
+      - 'native-port/Cargo.lock.patch'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: native-build-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build-arm64:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check out pinned official Codex source
+        uses: actions/checkout@v4
+        with:
+          repository: openai/codex
+          ref: cc8ab2ea5654c15673ca3095fee461c88429a0c3
+          path: upstream/codex
+          persist-credentials: false
+      - name: Check out pinned MXC source
+        uses: actions/checkout@v4
+        with:
+          repository: microsoft/mxc
+          ref: d666552e8d88074f337ac522973341221f5f15cb
+          path: upstream/mxc
+          persist-credentials: false
+      - name: Free unused hosted-runner disk
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost
+          df -h
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'ndk;27.2.12479018'
+      - name: Build and inspect native Android executable
+        env:
+          NEMO_NATIVE_MODE: build
+        run: bash tools/check-native-port.sh
+      - name: Save native build reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-arm64-build-report
+          path: native-port-report/
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Preserve linked ARM64 engine
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-arm64-engine
+          path: native-arm64-bin/
+          if-no-files-found: error
+          retention-days: 14
+  package-arm64:
+    needs: build-arm64
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: native-arm64-engine
+          path: native-arm64-bin
+      - name: Verify and package native engine
+        run: |
+          (cd native-arm64-bin && sha256sum -c SHA256SUMS)
+          mkdir -p app/src/main/jniLibs/arm64-v8a app/src/main/assets/licenses
+          cp native-arm64-bin/*.so app/src/main/jniLibs/arm64-v8a/
+          cp native-arm64-bin/licenses/* app/src/main/assets/licenses/
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+      - name: Build offline ARM64 diagnostic APK
+        run: gradle --no-daemon -PprobeAbi=arm64-v8a :app:assembleDebug
+      - name: Verify APK files
+        run: |
+          mkdir -p delivery
+          cp app/build/outputs/apk/debug/app-debug.apk delivery/Nemo-Vault-arm64-runtime-probe.apk
+          (cd delivery && sha256sum *.apk > SHA256SUMS)
+          unzip -l delivery/Nemo-Vault-arm64-runtime-probe.apk | grep 'lib/arm64-v8a/libcodex_probe.so'
+          ls -lh delivery/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nemo-vault-arm64-offline-diagnostic
+          path: delivery/
+          if-no-files-found: error
+          retention-days: 14

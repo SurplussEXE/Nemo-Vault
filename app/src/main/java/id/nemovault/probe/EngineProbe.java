@@ -26,6 +26,7 @@ public final class EngineProbe {
             pb.environment().put("CODEX_HOME", home.getAbsolutePath());
             pb.environment().put("TMPDIR", home.getAbsolutePath());
             pb.environment().put("PATH", "/system/bin");
+            pb.environment().put("LD_LIBRARY_PATH", context.getApplicationInfo().nativeLibraryDir);
             pb.environment().put("LANG", "C.UTF-8");
             // Do not log raw engine output. Redirect stderr into a bounded-lifetime private file.
             pb.redirectError(new File(home, "stderr.txt"));
