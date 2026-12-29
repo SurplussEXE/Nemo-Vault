@@ -52,10 +52,14 @@ jobs:
           target: aosp_atd
           cores: 2
           ram-size: 2048M
+          disk-size: 3072M
           emulator-boot-timeout: 180
           disable-linux-hw-accel: false
           emulator-options: '-no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none -camera-front none -verbose'
-          pre-emulator-launch-script: '$ANDROID_HOME/emulator/emulator -accel-check'
+          pre-emulator-launch-script: |
+            "$ANDROID_HOME/emulator/emulator" -accel-check
+            df -h "$HOME"
+            df -Pm "$HOME" | awk 'NR==2 { if ($4 < 4200) { print "Insufficient free space for emulator userdata"; exit 1 } }'
           disable-animations: true
           script: gradle --no-daemon :app:connectedDebugAndroidTest
       - uses: actions/upload-artifact@v4
