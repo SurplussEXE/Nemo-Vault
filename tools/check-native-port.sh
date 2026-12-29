@@ -83,14 +83,23 @@ case "${NEMO_NATIVE_MODE:-check}" in
     cargo +"$toolchain" check --target aarch64-linux-android -p codex-app-server --bin codex-app-server
     ;;
   build)
+    # Validate and stage licenses BEFORE the expensive build. MXC's pinned
+    # repository uses LICENSE.md (MIT), not LICENSE.
+    out="$root/native-arm64-bin"
+    mkdir -p "$out/licenses"
+    test -s "$root/upstream/codex/LICENSE"
+    test -s "$root/upstream/mxc/LICENSE.md"
+    cp "$root/upstream/codex/LICENSE" "$out/licenses/Codex-LICENSE.txt"
+    cp "$root/upstream/mxc/LICENSE.md" "$out/licenses/MXC-LICENSE.txt"
+    if test -f "$root/upstream/codex/NOTICE"; then
+      cp "$root/upstream/codex/NOTICE" "$out/licenses/Codex-NOTICE.txt"
+    fi
     # Reproduce the Cargo.lock from successful CI run 52575637780 exactly.
     git -C .. apply --check "$root/native-port/Cargo.lock.patch"
     git -C .. apply "$root/native-port/Cargo.lock.patch"
     echo "b84f211bcfc5762df276af900766768921d964f3d8f3a5a6db229fe1a916e92d  Cargo.lock" | sha256sum -c -
     export CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_DEV_INCREMENTAL=false
     cargo +"$toolchain" build --locked --target aarch64-linux-android -p codex-app-server --bin codex-app-server
-    out="$root/native-arm64-bin"
-    mkdir -p "$out/licenses"
     engine="target/aarch64-linux-android/debug/codex-app-server"
     test -x "$engine"
     "$bin/llvm-readelf" -h -l -d "$engine" | tee "$report/engine-elf.txt"
@@ -100,10 +109,7 @@ case "${NEMO_NATIVE_MODE:-check}" in
     if "$bin/llvm-readelf" -d "$engine" | grep -q 'libc++_shared.so'; then
       install -m 0755 "$ndk/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++_shared.so" "$out/libc++_shared.so"
     fi
-    cp ../LICENSE "$out/licenses/Codex-LICENSE.txt"
-    cp ../../mxc/LICENSE "$out/licenses/MXC-LICENSE.txt"
-    if test -f ../NOTICE; then cp ../NOTICE "$out/licenses/Codex-NOTICE.txt"; fi
-    (cd "$out"; sha256sum ./*.so > SHA256SUMS; ls -lh ./*.so)
+    (cd "$out"; sha256sum ./*.so licenses/* > SHA256SUMS; ls -lh ./*.so)
     ;;
   *) echo "Unknown native mode" >&2; exit 2 ;;
 esac
