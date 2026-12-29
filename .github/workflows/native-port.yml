@@ -1,0 +1,45 @@
+name: Android-native Codex port feasibility
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/native-port.yml'
+      - 'tools/check-native-port.sh'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: native-port-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  arm64-check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check out pinned official Codex source
+        uses: actions/checkout@v4
+        with:
+          repository: openai/codex
+          ref: cc8ab2ea5654c15673ca3095fee461c88429a0c3
+          path: upstream/codex
+          persist-credentials: false
+      - name: Free unused hosted-runner disk
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost
+          df -h
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'ndk;27.2.12479018'
+      - name: Check upstream App Server for ARM64 Android
+        run: bash tools/check-native-port.sh
+      - name: Save native port diagnostic
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-port-arm64-report
+          path: native-port-report/
+          if-no-files-found: warn
+          retention-days: 7
