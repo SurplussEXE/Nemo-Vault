@@ -20,7 +20,7 @@ bash tools/fetch-engine.sh x86_64
 gradle :app:assembleDebug
 gradle :app:connectedDebugAndroidTest
 ```
-Use an x86_64 Android emulator, API 29. CI builds the diagnostic and tests a real child process. A failed test is a blocker, not a passing milestone. The experimental ARM64 candidate can be prepared with `bash tools/fetch-engine.sh arm64-v8a` and `gradle -PprobeAbi=arm64-v8a :app:assembleDebug`; do not distribute as supported without testing.
+Use an x86_64 Android emulator, API 30. CI builds the diagnostic and tests a real child process. A failed test is a blocker, not a passing milestone. The experimental ARM64 candidate can be prepared with `bash tools/fetch-engine.sh arm64-v8a` and `gradle -PprobeAbi=arm64-v8a :app:assembleDebug`; do not distribute as supported without testing.
 
 ## Roadmap
 1. Prove packaged engine and enforceable command/filesystem sandbox; investigate Android-native NDK port if candidate fails.

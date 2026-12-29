@@ -10,8 +10,8 @@ concurrency:
   cancel-in-progress: true
 jobs:
   emulator:
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -28,25 +28,41 @@ jobs:
         run: bash tools/fetch-engine.sh x86_64
       - name: Build diagnostic
         run: gradle --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest
+      - name: Preserve built diagnostic before emulator test
+        uses: actions/upload-artifact@v4
+        with:
+          name: runtime-probe-x86_64-diagnostic
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 7
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
+          test -c /dev/kvm
+          test -r /dev/kvm && test -w /dev/kvm
+          ls -l /dev/kvm
       - name: Test real engine inside Android app sandbox
         uses: reactivecircus/android-emulator-runner@v2
+        timeout-minutes: 8
         with:
-          api-level: 29
+          api-level: 30
           arch: x86_64
-          target: google_apis
+          target: aosp_atd
+          cores: 2
+          ram-size: 2048M
+          emulator-boot-timeout: 180
+          disable-linux-hw-accel: false
+          emulator-options: '-no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none -camera-front none -verbose'
+          pre-emulator-launch-script: '$ANDROID_HOME/emulator/emulator -accel-check'
           disable-animations: true
           script: gradle --no-daemon :app:connectedDebugAndroidTest
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: runtime-probe-x86_64-diagnostic
+          name: runtime-probe-x86_64-test-results
           path: |
-            app/build/outputs/apk/debug/*.apk
             app/build/outputs/androidTest-results/
             app/build/reports/androidTests/
           if-no-files-found: warn
