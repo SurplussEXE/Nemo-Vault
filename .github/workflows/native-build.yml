@@ -5,6 +5,7 @@ on:
     paths:
       - '.github/workflows/native-build.yml'
       - 'native-port/Cargo.lock.patch'
+      - 'tools/check-native-port.sh'
   workflow_dispatch:
 permissions:
   contents: read
@@ -95,6 +96,8 @@ jobs:
           cp app/build/outputs/apk/debug/app-debug.apk delivery/Nemo-Vault-arm64-runtime-probe.apk
           (cd delivery && sha256sum *.apk > SHA256SUMS)
           unzip -l delivery/Nemo-Vault-arm64-runtime-probe.apk | grep 'lib/arm64-v8a/libcodex_probe.so'
+          unzip -l delivery/Nemo-Vault-arm64-runtime-probe.apk | grep 'assets/licenses/MXC-LICENSE.txt'
+          unzip -l delivery/Nemo-Vault-arm64-runtime-probe.apk | grep 'assets/licenses/Codex-LICENSE.txt'
           ls -lh delivery/
       - uses: actions/upload-artifact@v4
         with:
