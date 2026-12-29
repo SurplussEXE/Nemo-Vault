@@ -25,7 +25,7 @@ public final class MainActivity extends Activity {
         text(layout,"Nemo Vault",32,0xffffffff);
         text(layout,"A brain that grows with you.",18,0xffff711d);
         text(layout,"Runtime compatibility diagnostic",20,0xffffffff);
-        text(layout,"We follow OpenAI’s ChatGPT usage policies.\n\nOpen source. Free to use. Powered by Codex.\n\nNemo Vault charges no fees. Codex access, usage limits, and any applicable subscription or AI usage charges are managed by OpenAI.",14,0xffdddddd);
+        text(layout,"We follow OpenAI’s ChatGPT usage policies.\n\nPrivate project. Free to use. Powered by Codex.\n\nNemo Vault charges no fees. Codex access, usage limits, and any applicable subscription or AI usage charges are managed by OpenAI.",14,0xffdddddd);
         text(layout,"Independent project, not endorsed by OpenAI. This offline diagnostic uses a fresh temporary engine profile and does not access credentials, conversations or personal files.",14,0xffbbbbbb);
         Button button=new Button(this); button.setText("Test packaged Codex engine"); layout.addView(button);
         TextView status=text(layout,"Not tested. Login disabled until runtime and sandbox are validated.",15,0xffff711d);
