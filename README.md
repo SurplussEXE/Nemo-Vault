@@ -1,2 +1,33 @@
-# Nemo-Vault
-An independent Android-native AI workspace powered by Codex, with an account-isolated Brain Vault, skill library, and evidence-based agent practice. A brain that grows with you.
+![Nemo Vault mascot](branding/nemo.svg)
+
+# Nemo Vault
+**A brain that grows with you.**
+
+Independent, free and open-source Android-native AI workspace in development. Private development repository; no public release approved yet.
+
+## Milestone 0 — standalone runtime feasibility
+This is a real **offline runtime diagnostic**, not the finished AI workspace. It embeds an unmodified official Codex App Server Linux MUSL release candidate, attempts to launch it from the Android package in the regular Android app sandbox, and checks JSONL initialization and the clean account state. Linux binaries are not assumed Android-compatible. No external runtime, host, Termux, root, authentication or AI calls are used by this diagnostic.
+
+- Local isolated Linux protocol smoke test: passed (Codex 0.172.0-alpha.2).
+- Android runtime: pending emulator evidence.
+- Login, streaming, command sandbox, Brain Vault and training: not implemented/verified.
+- ARM64: candidate fetch only; no hardware test. ARM32: no supported official candidate verified.
+
+## Build diagnostic (development computer or CI only)
+Install JDK 17, Gradle 8.10.2, Android SDK platform 35 and build-tools 35.0.0. Run:
+```sh
+bash tools/fetch-engine.sh x86_64
+gradle :app:assembleDebug
+gradle :app:connectedDebugAndroidTest
+```
+Use an x86_64 Android emulator, API 29. CI builds the diagnostic and tests a real child process. A failed test is a blocker, not a passing milestone. The experimental ARM64 candidate can be prepared with `bash tools/fetch-engine.sh arm64-v8a` and `gradle -PprobeAbi=arm64-v8a :app:assembleDebug`; do not distribute as supported without testing.
+
+## Roadmap
+1. Prove packaged engine and enforceable command/filesystem sandbox; investigate Android-native NDK port if candidate fails.
+2. Official engine-controlled ChatGPT login and real streamed conversation.
+3. Account-isolated SQLite Brain Vault, retrieval, and evaluated training.
+4. Brain Map, skills, agents, project editor, Git and MCP.
+
+No secret tokens in this app. No paid service or proxy. No disabling sandbox to solve compatibility. Nemo Vault is not endorsed by OpenAI. See [security and privacy](docs/SECURITY.md) and [runtime gate](docs/RUNTIME.md).
+
+The original Nemo Vault source is licensed under Apache-2.0. The separately fetched upstream engine retains its own license and notices. No redistribution of engine binaries beyond the private diagnostic CI is authorized by this repository until upstream notices and release scope are reviewed.
