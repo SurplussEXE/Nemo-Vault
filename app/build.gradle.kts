@@ -3,7 +3,7 @@ android {
     namespace = "id.nemovault.probe"
     compileSdk = 35
     defaultConfig {
-        applicationId = "id.nemovault.probe"
+        applicationId = if (providers.gradleProperty("abiCheckOnly").orNull == "true") "id.nemovault.abicheck" else "id.nemovault.probe"
         minSdk = 26
         targetSdk = 35
         versionCode = 1
