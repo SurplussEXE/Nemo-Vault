@@ -39,6 +39,18 @@ final class BrainStore extends SQLiteOpenHelper {
             db.setTransactionSuccessful();
         }finally{db.endTransaction();}
     }
+    int importSnapshot(String o,List<BrainPolicy.Memory> rows){
+        owner(o);SQLiteDatabase db=getWritableDatabase();db.beginTransaction();int added=0;
+        try{
+            for(BrainPolicy.Memory m:rows){
+                BrainPolicy.validate(m);String title=BrainPolicy.norm(m.title),body=BrainPolicy.norm(m.body);
+                try(Cursor c=db.rawQuery(BrainSql.CONFLICT,new String[]{o,title,""})){if(c.moveToFirst())continue;}
+                ContentValues v=new ContentValues();v.put("owner",o);v.put("id",UUID.randomUUID().toString());v.put("title",m.title);v.put("body",m.body);v.put("category",m.category);v.put("tags",m.tags);v.put("source",m.source);v.put("project",m.project);v.put("confidence",m.confidence);v.put("title_norm",title);v.put("body_norm",body);v.put("pinned",m.pinned?1:0);v.put("locked",m.locked?1:0);v.put("created",m.created);v.put("updated",m.updated);
+                db.insertOrThrow("memories",null,v);added++;
+            }
+            db.setTransactionSuccessful();return added;
+        }finally{db.endTransaction();}
+    }
     void flags(String o,BrainPolicy.Memory m,Boolean pin,Boolean lock){
         owner(o);ContentValues v=new ContentValues();if(pin!=null)v.put("pinned",pin?1:0);if(lock!=null)v.put("locked",lock?1:0);
         v.put("updated",Math.max(System.currentTimeMillis(),m.updated+1));

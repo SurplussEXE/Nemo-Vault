@@ -31,7 +31,7 @@ public class RuPolicyTest {
         JSONObject r=RuClient.sse(new ByteArrayInputStream(s.getBytes(StandardCharsets.UTF_8)),3);assertTrue(r.getJSONObject("result").getBoolean("ok"));
     }
     @Test public void registeredToolsAreNarrow()throws Exception{
-        assertEquals(1,RuPolicy.specs(false).length());assertEquals(2,RuPolicy.specs(true).length());assertFalse(RuPolicy.known("shell"));
+        assertEquals(3,RuPolicy.specs(false).length());assertEquals(7,RuPolicy.specs(true).length());assertFalse(RuPolicy.known("shell"));
         assertTrue(RuPolicy.result(true,"done").getJSONArray("contentItems").getJSONObject(0).getString("type").equals("inputText"));
     }
 }

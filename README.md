@@ -41,7 +41,8 @@ This notice does not restrict independently developed software with similar func
 - **v0.4 Brain Vault:** reviewed local memories, FTS4 search, scoped retrieval preview and real memory graph are implemented for testing. See [Brain Beta](docs/BRAIN-BETA.md). Owner reported a real reviewed Brain reference and matching turquoise answer on ARM32. Restart, map and account isolation checks remain pending.
 - **v0.5 Training Lab / Skill Library:** isolated real text practice with deterministic checks, bounded retries, reviewed lessons and versioned text skills; owner reports PASS on device; detailed individual test evidence is pending. See [Training Beta](docs/TRAIN-BETA.md).
 - **v0.6 Multi-Agent Workspace:** named profiles, isolated real turns, reviewed agent-to-agent handoffs, shared Brain references and saved task history; owner showed real agent result and Reviewer handoff memory draft on ARM32; persisted shared retrieval still pending. See [Agents Beta](docs/AGENTS-BETA.md).
-- **v0.7 Developer Studio / RuStudio MCP beta:** user-selected text editor, export copy, HTTPS MCP relay, isolated agent read tools and individually approved Part creation; physical connection and tool execution unverified. See [Studio Beta](docs/STUDIO-BETA.md).
+- **v0.7 Developer Studio / RuStudio MCP beta:** user-selected text editor, export copy, HTTPS MCP relay, isolated agent read tools and individually approved Part creation; owner reported working; exact physical tool evidence remains pending. See [Studio Beta](docs/STUDIO-BETA.md).
+- **v0.8 Agentic Workspace:** expanded reviewed RuStudio tools, one optional automatic Reviewer turn, compact Workspace menu and account-bound Brain export/import; physical validation pending. See [Workspace Beta](docs/WORK-BETA.md).
 - Git, terminal, full project editing, OAuth-only MCP and command sandbox remain future work.
 
 Earlier Linux MUSL engine candidate failed the Android handshake and is not the native engine now used.

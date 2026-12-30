@@ -20,7 +20,7 @@ final class RuClient {
         if(!notification)msg.put("id",id);
         HttpsURLConnection c=(HttpsURLConnection)uri.toURL().openConnection();
         try{
-            c.setInstanceFollowRedirects(false);c.setConnectTimeout(10000);c.setReadTimeout(12000);
+            c.setInstanceFollowRedirects(false);c.setConnectTimeout(10000);c.setReadTimeout(30000);
             c.setRequestMethod("POST");c.setDoOutput(true);c.setRequestProperty("Content-Type","application/json");c.setRequestProperty("Accept","application/json, text/event-stream");
             c.setRequestProperty("Authorization","Bearer "+token);c.setRequestProperty("MCP-Protocol-Version",version);if(!session.isEmpty())c.setRequestProperty("Mcp-Session-Id",session);
             byte[] data=msg.toString().getBytes(StandardCharsets.UTF_8);c.setFixedLengthStreamingMode(data.length);try(OutputStream out=c.getOutputStream()){out.write(data);}
@@ -53,7 +53,7 @@ final class RuClient {
         throw new IOException("MCP stream ended without result");
     }
     JSONObject connect()throws Exception{
-        JSONObject init=rpc("initialize",new JSONObject().put("protocolVersion",version).put("capabilities",new JSONObject()).put("clientInfo",new JSONObject().put("name","Nemo Vault").put("version","0.7.0")),false);
+        JSONObject init=rpc("initialize",new JSONObject().put("protocolVersion",version).put("capabilities",new JSONObject()).put("clientInfo",new JSONObject().put("name","Nemo Vault").put("version","0.8.0")),false);
         version=init.getString("protocolVersion");if(!Arrays.asList("2025-11-25","2025-06-18","2025-03-26").contains(version))throw new IOException("Unsupported MCP version");
         rpc("notifications/initialized",new JSONObject(),true);
         String cursor="";for(int page=0;page<4;page++){
@@ -69,30 +69,93 @@ final class RuClient {
     JSONObject verified()throws Exception{
         JSONObject now=currentTarget();if(target==null||!RuPolicy.same(target,now))throw new IOException("RuStudio project changed. Disconnect and pair again.");return now;
     }
-    JSONObject call(String name,JSONObject args)throws Exception{
-        if(!Arrays.asList("session_info","get_tree","create_instance").contains(name)||!tools.contains(name))throw new IOException("Tool not available.");
+    private Object invoke(String name,JSONObject args)throws Exception{
+        if(!Arrays.asList("session_info","get_tree","create_instance","get_properties","set_properties","set_source").contains(name)||!tools.contains(name))throw new IOException("Tool not available.");
         JSONObject result=rpc("tools/call",new JSONObject().put("name",name).put("arguments",args),false);
         if(result.optBoolean("isError",false))throw new IOException("RuStudio rejected tool.");
         JSONObject structured=result.optJSONObject("structuredContent");if(structured!=null)return structured;
         JSONArray content=result.getJSONArray("content");if(content.length()!=1)throw new IOException("Unsupported RuStudio result");
         JSONObject item=content.getJSONObject(0);if(!"text".equals(item.optString("type")))throw new IOException("Unsupported content");
-        return new JSONObject(item.getString("text"));
+        return item.getString("text");
     }
+    JSONObject call(String name,JSONObject args)throws Exception{Object result=invoke(name,args);return result instanceof JSONObject?(JSONObject)result:new JSONObject((String)result);}
+    private String safe(String text,int max)throws Exception{if(text.length()>max||BrainPolicy.hasSecret(text)||text.contains(token))throw new IOException("Result exceeds safety limit or may contain a secret.");return text;}
     String safeLabel(JSONObject target)throws Exception{String label=RuPolicy.label(target);if(label.contains(token)||BrainPolicy.hasSecret(label)||label.length()>500)throw new IOException("Target label rejected");return label;}
     String scene()throws Exception{
-        verified();JSONObject r=call("get_tree",new JSONObject().put("path","Workspace").put("depth",2).put("limit",80));
+        verified();JSONObject r=call("get_tree",new JSONObject().put("path","game").put("depth",3).put("limit",100));
         JSONArray list=new JSONArray(),items=r.getJSONArray("items");
-        for(int i=0;i<Math.min(items.length(),80);i++){
-            JSONObject o=items.getJSONObject(i);list.put(new JSONObject().put("path",o.optString("path")).put("class",o.optString("class")).put("children",o.optInt("children")));
+        for(int i=0;i<Math.min(items.length(),100);i++){
+            JSONObject o=items.getJSONObject(i);list.put(new JSONObject().put("path",o.optString("path")).put("id",o.optString("id")).put("class",o.optString("class")).put("children",o.optInt("children")));
         }
         String text=new JSONObject().put("items",list).put("total",r.optInt("total")).toString();
         if(text.length()>16000||BrainPolicy.hasSecret(text)||text.contains(token))throw new IOException("Scene result exceeded safety limit.");
         return text;
     }
-    String create(JSONObject args)throws Exception{
-        JSONObject now=verified();if(!RuPolicy.writable(now)||!tools.contains("create_instance"))throw new IOException("Write requires a local edit-only place.");
-        JSONObject r=call("create_instance",args);String path=r.optString("path"),id=r.optString("id");
-        if(path.isEmpty()||id.isEmpty()||BrainPolicy.hasSecret(path)||path.contains(token)||id.contains(token))throw new IOException("Write response unverified; inspect RuStudio before retrying.");
-        return new JSONObject().put("path",path).put("id",id).toString();
+    private JSONObject object(String id,String... fields)throws Exception{
+        JSONObject r=call("get_properties",new JSONObject().put("path",id).put("properties",new JSONArray(Arrays.asList(fields))));
+        if(!id.equals(r.optString("id")))throw new IOException("Object identity changed.");
+        return new JSONObject().put("id",id).put("path",r.getString("path")).put("class",r.getString("class")).put("properties",r.getJSONObject("properties"));
+    }
+    String inspectObject(JSONObject a,boolean script)throws Exception{
+        if(a==null||a.length()!=1)throw new IllegalArgumentException("Exact object ID required.");
+        verified();String id=RuPolicy.id(a);
+        JSONObject r=script?object(id,"Source"):object(id,"Anchored","Position","Size","Color");
+        if(script){if(!RuPolicy.scriptClass(r.getString("class"))||!RuPolicy.scriptPath(r.getString("path"))||!(r.getJSONObject("properties").opt("Source") instanceof String))throw new IOException("Script unavailable.");}
+        else if(!RuPolicy.workspacePath(r.getString("path"))||!Arrays.asList("Part","Model").contains(r.getString("class")))throw new IOException("Only Workspace Parts or Models supported.");
+        return safe(r.toString(),script?10000:4000);
+    }
+    static final class Plan{
+        final String method;final JSONObject args,before;
+        Plan(String m,JSONObject a,JSONObject b){method=m;args=a;before=b;}
+        String preview()throws Exception{
+            if("set_source".equals(method))return "Script: "+before.getString("path")+" · "+before.getString("id")+"\n\nCURRENT SOURCE:\n"+before.getJSONObject("properties").getString("Source")+"\n\nPROPOSED SOURCE:\n"+args.getString("source");
+            return (before==null?"Create new object.":"Current object:\n"+before.toString())+"\n\nProposed MCP call: "+method+"\n"+args.toString();}
+    }
+    Plan prepare(String tool,JSONObject a)throws Exception{
+        if(!RuPolicy.writable(verified()))throw new IOException("Only local edit places allow changes.");
+        JSONObject args,before=null;String method;
+        switch(tool){
+            case "ru_create_model":args=RuPolicy.modelArgs(a);method="create_instance";break;
+            case "ru_create_part":
+                args=RuPolicy.createArgs(a);method="create_instance";
+                if(!"Workspace".equals(args.getString("parent"))){
+                    before=object(args.getString("parent"));
+                    if(!"Model".equals(before.getString("class"))||!RuPolicy.workspacePath(before.getString("path")))throw new IOException("Parent is not a Workspace Model.");
+                }break;
+            case "ru_set_part":
+                args=RuPolicy.setPartArgs(a);method="set_properties";before=object(args.getString("path"),"Anchored","Position","Size","Color");
+                if(!"Part".equals(before.getString("class"))||!RuPolicy.workspacePath(before.getString("path")))throw new IOException("Not a Workspace Part.");break;
+            case "ru_set_script_source":
+                args=RuPolicy.sourceArgs(a);method="set_source";before=object(args.getString("path"),"Source");
+                if(!RuPolicy.scriptClass(before.getString("class"))||!RuPolicy.scriptPath(before.getString("path"))||
+                    !(before.getJSONObject("properties").opt("Source") instanceof String)||before.getJSONObject("properties").getString("Source").length()>RuPolicy.MAX_SOURCE)
+                    throw new IOException("Existing script source unavailable or too large.");break;
+            default:throw new IllegalArgumentException("Tool not allowed.");
+        }
+        if(!tools.contains(method))throw new IOException("Server tool unavailable.");
+        Plan plan=new Plan(method,args,before);safe(plan.preview(),20000);return plan;
+    }
+    String apply(Plan plan)throws Exception{
+        if(!RuPolicy.writable(verified()))throw new IOException("Target changed.");
+        if(plan.before!=null){
+            String id=plan.before.getString("id");JSONObject fresh;
+            if("set_source".equals(plan.method))fresh=object(id,"Source");
+            else if("set_properties".equals(plan.method))fresh=object(id,"Anchored","Position","Size","Color");
+            else fresh=object(id);
+            if(!fresh.toString().equals(plan.before.toString()))throw new IOException("Object changed since review.");
+        }
+        Object returned=invoke(plan.method,plan.args);
+        if("create_instance".equals(plan.method)){
+            JSONObject r=returned instanceof JSONObject?(JSONObject)returned:new JSONObject((String)returned);
+            String id=r.optString("id"),path=r.optString("path");if(id.isEmpty()||!RuPolicy.workspacePath(path))throw new IOException("Creation result unverified.");
+            return safe(new JSONObject().put("id",id).put("path",path).toString(),4000);
+        }
+        if("set_source".equals(plan.method)){
+            JSONObject actual=object(plan.args.getString("path"),"Source");
+            if(!plan.args.getString("source").equals(actual.getJSONObject("properties").optString("Source")))throw new IOException("Script readback differs.");
+            return safe(new JSONObject().put("path",actual.getString("path")).put("id",actual.getString("id")).put("verifiedSource",true).toString(),4000);
+        }
+        JSONObject actual=object(plan.args.getString("path"),"Anchored","Position","Size","Color");
+        return safe(new JSONObject().put("serverAcknowledged",true).put("actual",actual).toString(),4000);
     }
 }
