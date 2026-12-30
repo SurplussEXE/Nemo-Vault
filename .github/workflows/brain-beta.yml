@@ -1,15 +1,5 @@
 name: Nemo Vault Brain Beta - ARM32 and ARM64
 on:
-  push:
-    branches: [main]
-    paths:
-      - '.github/workflows/brain-beta.yml'
-      - 'app/src/authProbe/**'
-      - 'app/src/chatProbe/**'
-      - 'app/src/brainProbe/**'
-      - 'app/src/testChatProbe/**'
-      - 'app/src/testBrainProbe/**'
-      - 'app/build.gradle.kts'
   workflow_dispatch:
 permissions:
   contents: read

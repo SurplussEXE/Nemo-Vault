@@ -21,6 +21,7 @@ final class BrainPolicy {
     private static final Pattern SECRET=Pattern.compile("(?i)(-----BEGIN [A-Z ]*PRIVATE KEY-----|\\b(?:sk-[A-Za-z0-9_-]{16,}|ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|xox[baprs]-[A-Za-z0-9-]{12,}|eyJ[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,})|\\bbearer\\s+[A-Za-z0-9._~-]{12,}|\\b(?:password|passwd|secret|api[_ -]?key|access[_ -]?token|refresh[_ -]?token|session[_ -]?cookie|authorization)\\s*[:=]\\s*\\S+)");
     private static final Pattern WORD=Pattern.compile("[\\p{L}\\p{N}]{2,}");
     private static final Set<String> STOP=new HashSet<>(Arrays.asList("the","and","for","with","you","your","this","that","from","what","how","can","please","about","want","saya","aku","kamu","yang","dan","untuk","ini","itu","dari","dengan","bisa","tolong","apa","gimana","bagaimana","mau","ingat","tentang","jelaskan","sebutkan","berapa"));
+    static boolean hasSecret(String text){return SECRET.matcher(text).find();}
     static String norm(String s){return Normalizer.normalize(s==null?"":s,Normalizer.Form.NFKC).toLowerCase(Locale.ROOT).trim().replaceAll("\\s+"," ");}
     static List<String> words(String text){
         LinkedHashSet<String> set=new LinkedHashSet<>();

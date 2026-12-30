@@ -38,8 +38,9 @@ This notice does not restrict independently developed software with similar func
 - **v0.1 runtime:** ARM32 and ARM64 native Codex App Server builds and APK verification passed CI. The owner reported a real ARM32 Android 13 device PASS for engine initialize + clean account/read. ARM64 physical-device testing remains pending.
 - **v0.2 login:** the owner reported successful official ChatGPT Free device-code sign-in, real usage read, and session restoration after reopening the ARM32 APK. See [Login Beta](docs/LOGIN-BETA.md).
 - **v0.3 chat:** owner reported a real Codex turn completed and local history retrieved on ARM32 Android 13. Multi-turn, cancellation, restart history and cross-account isolation remain to be tested. See [Chat Beta](docs/CHAT-BETA.md). No shell, project edits or MCP are exposed.
-- **v0.4 Brain Vault:** reviewed local memories, FTS4 search, scoped retrieval preview and real memory graph are implemented for testing. See [Brain Beta](docs/BRAIN-BETA.md). Physical device validation is pending.
-- Training Lab, multi-agent, Developer Studio and command sandbox remain future work.
+- **v0.4 Brain Vault:** reviewed local memories, FTS4 search, scoped retrieval preview and real memory graph are implemented for testing. See [Brain Beta](docs/BRAIN-BETA.md). Owner reported a real reviewed Brain reference and matching turquoise answer on ARM32. Restart, map and account isolation checks remain pending.
+- **v0.5 Training Lab / Skill Library:** isolated real text practice with deterministic checks, bounded retries, reviewed lessons and versioned text skills; pending physical validation. See [Training Beta](docs/TRAIN-BETA.md).
+- Multi-agent, Developer Studio and command sandbox remain future work.
 
 Earlier Linux MUSL engine candidate failed the Android handshake and is not the native engine now used.
 
