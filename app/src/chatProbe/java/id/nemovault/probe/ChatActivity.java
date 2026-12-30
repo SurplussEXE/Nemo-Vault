@@ -20,7 +20,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 /** A personal, text-only Codex chat. No local actions or tools are enabled. */
 public final class ChatActivity extends Activity {
-    private static final int ORANGE=0xffff711d, WHITE=0xffeeeeee;
+    private static final int ORANGE=NemoUi.ACCENT, WHITE=NemoUi.WHITE;
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
     private final AtomicBoolean stopRequested=new AtomicBoolean();
     private volatile boolean destroyed;
@@ -60,28 +60,36 @@ public final class ChatActivity extends Activity {
     private Spinner models,efforts;
     private EditText input;
     private ScrollView scroll;
-    private Button send,stop,newChat,historyButton;
+    private Button send,stop,newChat,historyButton,brainQuick,agentsQuick;
+    private LinearLayout nav, setupPanel;
     private final List<Model> available=new ArrayList<>();
     private List<String> currentEfforts=new ArrayList<>();
 
     @Override public void onCreate(Bundle saved){
         super.onCreate(saved);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
-        getWindow().setStatusBarColor(0xff101010);getWindow().setNavigationBarColor(0xff101010);
-        root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setPadding(dp(16),dp(12),dp(16),dp(12));root.setBackgroundColor(0xff101010);
-        TextView title=label((getPackageName().endsWith(".work")||getPackageName().endsWith(".team"))?"Nemo Vault":"Nemo Vault / Chat",24,WHITE);root.addView(title);
-        mode=label("Text-only · Local tools disabled",13,ORANGE);root.addView(mode);
-        status=label("Checking account and model catalog…",14,WHITE);root.addView(status);
+        getWindow().setStatusBarColor(NemoUi.BG);getWindow().setNavigationBarColor(NemoUi.BG);
+        root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setPadding(dp(16),dp(12),dp(16),dp(12));root.setBackgroundColor(NemoUi.BG);
+        LinearLayout header=new LinearLayout(this);header.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        ImageView logo=new ImageView(this);logo.setImageResource(R.drawable.nemo_brand);logo.setContentDescription("Nemo Vault");
+        header.addView(logo,new LinearLayout.LayoutParams(dp(42),dp(42)));
+        TextView title=label("Nemo Vault",25,WHITE);title.setText(NemoUi.brand("Nemo Vault"));title.setPadding(dp(8),0,0,0);
+        header.addView(title,new LinearLayout.LayoutParams(0,-2,1));
+        Button setup=button("Setup",()->{boolean opened=setupPanel.getVisibility()==View.VISIBLE;setupPanel.setVisibility(opened?View.GONE:View.VISIBLE);});
+        header.addView(setup,new LinearLayout.LayoutParams(dp(72),dp(48)));root.addView(header);
+        mode=label("Chat Mode · text only",12,ORANGE);root.addView(mode);
+        status=label("Checking account and model catalog…",12,NemoUi.MUTED);status.setMaxLines(3);root.addView(status);
+        setupPanel=new LinearLayout(this);setupPanel.setOrientation(LinearLayout.VERTICAL);setupPanel.setVisibility(View.GONE);root.addView(setupPanel);
         LinearLayout modelRow=new LinearLayout(this);modelRow.setOrientation(LinearLayout.HORIZONTAL);
         models=new Spinner(this);efforts=new Spinner(this);
-        modelRow.addView(models,new LinearLayout.LayoutParams(0,dp(48),1.65f));modelRow.addView(efforts,new LinearLayout.LayoutParams(0,dp(48),1.35f));root.addView(modelRow);
+        modelRow.addView(models,new LinearLayout.LayoutParams(0,dp(48),1.65f));modelRow.addView(efforts,new LinearLayout.LayoutParams(0,dp(48),1.35f));setupPanel.addView(modelRow);
         models.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){
             public void onItemSelected(AdapterView<?> parent,View view,int index,long id){updateEfforts(index);}
             public void onNothingSelected(AdapterView<?> p){}
         });
         LinearLayout actions=new LinearLayout(this);
         newChat=button("New chat",()->startNew());historyButton=button("History",()->openHistory());Button back=button("Account",()->finish());
-        actions.addView(newChat,new LinearLayout.LayoutParams(0,dp(48),1));actions.addView(historyButton,new LinearLayout.LayoutParams(0,dp(48),1));actions.addView(back,new LinearLayout.LayoutParams(0,dp(48),1));root.addView(actions);
+        actions.addView(newChat,new LinearLayout.LayoutParams(0,dp(48),1));actions.addView(historyButton,new LinearLayout.LayoutParams(0,dp(48),1));actions.addView(back,new LinearLayout.LayoutParams(0,dp(48),1));setupPanel.addView(actions);
         if(getPackageName().endsWith(".brain")||(getPackageName().endsWith(".train")||(getPackageName().endsWith(".agents")||(getPackageName().endsWith(".studio")||(getPackageName().endsWith(".work")||getPackageName().endsWith(".team")))))){
             LinearLayout brainRow=new LinearLayout(this);
             brainButton=button("Brain Vault",()->{brainPanel=newBrainPanel();brainPanel.show();});
@@ -92,7 +100,7 @@ public final class ChatActivity extends Activity {
                 brainPanel=newBrainPanel();brainPanel.edit(draft);
             });
             brainRow.addView(brainButton,new LinearLayout.LayoutParams(0,dp(46),1));brainRow.addView(saveLesson,new LinearLayout.LayoutParams(0,dp(46),1));if(!(getPackageName().endsWith(".work")||getPackageName().endsWith(".team")))root.addView(brainRow);
-            useMemory=new CheckBox(this);useMemory.setText("Retrieve Brain memory (review before send)");useMemory.setTextColor(WHITE);useMemory.setTextSize(13);useMemory.setChecked(false);root.addView(useMemory);
+            useMemory=new CheckBox(this);useMemory.setText("Retrieve Brain memory (review before send)");useMemory.setTextColor(WHITE);useMemory.setTextSize(13);useMemory.setChecked(false);setupPanel.addView(useMemory);
         }
         if((getPackageName().endsWith(".train")||(getPackageName().endsWith(".agents")||(getPackageName().endsWith(".studio")||(getPackageName().endsWith(".work")||getPackageName().endsWith(".team")))))){
             LinearLayout labRow=new LinearLayout(this);
@@ -107,29 +115,36 @@ public final class ChatActivity extends Activity {
             studioRow.addView(studioButton,new LinearLayout.LayoutParams(0,dp(46),1));studioRow.addView(mcpButton,new LinearLayout.LayoutParams(0,dp(46),1));if(!(getPackageName().endsWith(".work")||getPackageName().endsWith(".team")))root.addView(studioRow);
         }
         if((getPackageName().endsWith(".work")||getPackageName().endsWith(".team"))){
-            LinearLayout nav=new LinearLayout(this);
-            Button brainQuick=button("Brain",()->{if(brainButton.isEnabled())brainButton.performClick();});
-            Button agentsQuick=button("Agents",()->{if(agentsButton.isEnabled())agentsButton.performClick();});
+            nav=new LinearLayout(this);nav.setGravity(android.view.Gravity.CENTER);nav.setPadding(dp(4),dp(4),dp(4),dp(4));nav.setBackground(NemoUi.surface(this,NemoUi.PANEL,NemoUi.BORDER,28));nav.setElevation(dp(6));
+            brainQuick=button("Brain",()->{if(brainButton.isEnabled())brainButton.performClick();});
+            agentsQuick=button("Agents",()->{if(agentsButton.isEnabled())agentsButton.performClick();});
             moreButton=button("Workspace",this::openWorkspaceMenu);backupButton=button("Brain backup",this::openBackup);
-            nav.addView(brainQuick,new LinearLayout.LayoutParams(0,dp(48),1));nav.addView(agentsQuick,new LinearLayout.LayoutParams(0,dp(48),1));nav.addView(moreButton,new LinearLayout.LayoutParams(0,dp(48),1));root.addView(nav);
+            nav.addView(brainQuick,new LinearLayout.LayoutParams(0,dp(48),1));nav.addView(agentsQuick,new LinearLayout.LayoutParams(0,dp(48),1));nav.addView(moreButton,new LinearLayout.LayoutParams(0,dp(48),1.3f));
         }
         if(getPackageName().endsWith(".team")){
             agentMode=new CheckBox(this);agentMode.setText("Agent Mode · MCP available");agentMode.setTextColor(WHITE);agentMode.setChecked(false);root.addView(agentMode);
             agentMode.setOnCheckedChangeListener((b,value)->{if(input!=null){input.setHint(value?"Assign agent or team task":"Message Codex");send.setText(value?"Assign":"Send");controls();}mode.setText(value?"Agent Mode · explicit tool permissions":"Chat Mode · text only");});
         }
         scroll=new ScrollView(this);scroll.setFillViewport(true);
-        conversation=label("Send a message to the official Codex engine.",16,WHITE);conversation.setTextIsSelectable(true);scroll.addView(conversation);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
-        input=new EditText(this);input.setTextColor(WHITE);input.setHintTextColor(0xff999999);input.setHint("Message Codex");input.setMinLines(2);input.setMaxLines(5);
+        conversation=label("Send a message to the official Codex engine.",16,WHITE);conversation.setTextIsSelectable(true);conversation.setLineSpacing(dp(3),1.12f);conversation.setPadding(dp(12),dp(12),dp(12),dp(12));scroll.setBackground(NemoUi.surface(this,NemoUi.PANEL,NemoUi.BORDER,20));scroll.addView(conversation);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        input=new EditText(this);input.setTextColor(WHITE);input.setHintTextColor(0xff999999);input.setHint("Message Codex");input.setMinLines(1);input.setMaxLines(5);input.setTextSize(16);input.setPadding(dp(14),dp(12),dp(14),dp(12));input.setBackground(NemoUi.surface(this,NemoUi.PANEL,NemoUi.BORDER,20));
         input.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(8000)});
         root.addView(input,new LinearLayout.LayoutParams(-1,-2));
         LinearLayout row=new LinearLayout(this);send=button("Send",()->submit());stop=button("Stop",()->{stopRequested.set(true);stop.setEnabled(false);status.setText("Stopping…");});
-        row.addView(send,new LinearLayout.LayoutParams(0,dp(50),1));row.addView(stop,new LinearLayout.LayoutParams(0,dp(50),1));root.addView(row);
-        setContentView(root);history=new ChatHistory(getApplicationContext());if(brainButton!=null)brainStore=new BrainStore(getApplicationContext());connect();
+        row.addView(send,new LinearLayout.LayoutParams(0,dp(50),1));row.addView(stop,new LinearLayout.LayoutParams(0,dp(50),1));root.addView(row);NemoUi.primary(send);
+        if(nav!=null){LinearLayout.LayoutParams np=new LinearLayout.LayoutParams(-1,-2);np.topMargin=dp(8);np.bottomMargin=dp(2);root.addView(nav,np);}
+        setContentView(root);if(nav!=null){nav.setAlpha(0);nav.setTranslationY(dp(10));nav.animate().alpha(1).translationY(0).setDuration(180).start();}
+        root.getViewTreeObserver().addOnGlobalLayoutListener(()->{
+            android.graphics.Rect frame=new android.graphics.Rect();root.getWindowVisibleDisplayFrame(frame);
+            boolean keyboard=root.getRootView().getHeight()-frame.bottom>dp(150);
+            if(keyboard&&setupPanel.getVisibility()==View.VISIBLE)setupPanel.setVisibility(View.GONE);
+            if(nav!=null){int visibility=keyboard?View.GONE:View.VISIBLE;if(nav.getVisibility()!=visibility)nav.setVisibility(visibility);}
+        });history=new ChatHistory(getApplicationContext());if(brainButton!=null)brainStore=new BrainStore(getApplicationContext());connect();
     }
 
     private int dp(int n){return (int)(getResources().getDisplayMetrics().density*n+.5f);}
     private TextView label(String s,int size,int color){TextView t=new TextView(this);t.setText(s);t.setTextSize(size);t.setTextColor(color);t.setPadding(0,dp(5),0,dp(5));return t;}
-    private Button button(String s,Runnable r){Button b=new Button(this);b.setText(s);b.setAllCaps(false);b.setOnClickListener(v->r.run());return b;}
+    private Button button(String s,Runnable r){return NemoUi.button(this,s,r);}
     private void ui(Runnable r){runOnUiThread(()->{if(!destroyed&&!isFinishing()&&!isDestroyed())r.run();});}
     private void controls(){
         send.setEnabled(ready&&!busy&&((agentMode!=null&&agentMode.isChecked())||(turns<20&&transcript.length()<200000)));if(agentMode!=null)agentMode.setEnabled(!busy&&ready);
@@ -138,7 +153,7 @@ public final class ChatActivity extends Activity {
         if(trainButton!=null){boolean enabled=ready&&!busy&&ownerKey!=null;trainButton.setEnabled(enabled);skillButton.setEnabled(enabled);}
         if(agentsButton!=null)agentsButton.setEnabled(ready&&!busy&&ownerKey!=null);
         if(studioButton!=null){boolean enabled=ready&&!busy&&ownerKey!=null;studioButton.setEnabled(enabled);mcpButton.setEnabled(enabled);}
-        if(moreButton!=null){moreButton.setEnabled(ready&&!busy&&ownerKey!=null);backupButton.setEnabled(ready&&!busy&&ownerKey!=null);}
+        if(moreButton!=null){boolean enabled=ready&&!busy&&ownerKey!=null;moreButton.setEnabled(enabled);backupButton.setEnabled(enabled);brainQuick.setEnabled(enabled);agentsQuick.setEnabled(enabled);}
         newChat.setEnabled(!busy);historyButton.setEnabled(!busy&&ready&&ownerKey!=null);
         models.setEnabled(ready&&!busy&&!threadStarted);efforts.setEnabled(ready&&!busy);input.setEnabled(ready&&!busy);
     }
@@ -278,7 +293,7 @@ public final class ChatActivity extends Activity {
                 transcript.append("You\n").append(text);if(memoryCount>0)transcript.append("\n[Sent "+memoryCount+" reviewed Brain references]");if(context.contains("User-selected skill reference"))transcript.append("\n[Sent reviewed skill reference]");transcript.append("\n\nCodex\n");recorded=true;turns++;
                 final String base=transcript.toString();
                 saveHistory(base+"[Awaiting response]");
-                ui(()->{conversation.setText(base);status.setText("Streaming from Codex…");});
+                ui(()->{conversation.setText(ChatMarkup.render(base));status.setText("Streaming from Codex…");});
                 stream=new ChatProtocol.Stream(threadId);
                 final ChatProtocol.Stream events=stream;
                 final long[] last={0};
@@ -289,9 +304,9 @@ public final class ChatActivity extends Activity {
                     }
                     events.onEvent(event);
                     long now=SystemClock.elapsedRealtime();
-                    if(now-last[0]>=80||events.done()){
+                    if(now-last[0]>=(ecoMode?180:100)||events.done()){
                         last[0]=now;String rendered=base+events.text();
-                        ui(()->{conversation.setText(rendered);scroll.post(()->scroll.fullScroll(View.FOCUS_DOWN));});
+                        ui(()->{conversation.setText(ChatMarkup.render(rendered));scroll.post(()->scroll.fullScroll(View.FOCUS_DOWN));});
                     }
                 });
                 stage="turn/start";
@@ -316,11 +331,11 @@ public final class ChatActivity extends Activity {
                 if(!"completed".equals(outcome))transcript.append("\n[").append("interrupted".equals(outcome)?"Interrupted":"Turn failed or unavailable").append("]");
                 transcript.append("\n\n");
                 String output=transcript.toString();saveHistory(output);
-                ui(()->{conversation.setText(output);status.setText("completed".equals(outcome)?"Codex turn completed.":"interrupted".equals(outcome)?"Turn interrupted.":"Codex turn failed. Check connection, usage or model access.");scroll.post(()->scroll.fullScroll(View.FOCUS_DOWN));});
+                ui(()->{conversation.setText(ChatMarkup.render(output));status.setText("completed".equals(outcome)?"Codex turn completed.":"interrupted".equals(outcome)?"Turn interrupted.":"Codex turn failed. Check connection, usage or model access.");scroll.post(()->scroll.fullScroll(View.FOCUS_DOWN));});
             }catch(Exception e){
                 if(recorded){String partial=stream==null?"":stream.text();transcript.append(partial).append("\n[Turn stopped or failed — not marked complete]\n\n");saveHistory(transcript.toString());}
                 String at=stage;String output=transcript.toString();
-                closeEngine();ui(()->{ready=false;conversation.setText(output);status.setText("BLOCKED · "+at+"\nNo automatic retry. Start New chat to reconnect.");});
+                closeEngine();ui(()->{ready=false;conversation.setText(ChatMarkup.render(output));status.setText("BLOCKED · "+at+"\nNo automatic retry. Start New chat to reconnect.");});
             }finally{
                 if(engine!=null)engine.setNotificationHandler(null);
                 ui(()->{busy=false;sendingTurn=false;controls();});
@@ -329,7 +344,7 @@ public final class ChatActivity extends Activity {
     }
 
     private ScrollView readBox(String value){
-        ScrollView box=new ScrollView(this);TextView t=label(value,15,WHITE);t.setTextIsSelectable(true);t.setPadding(dp(16),dp(8),dp(16),dp(8));box.addView(t);return box;
+        ScrollView box=new ScrollView(this);TextView t=label("",15,WHITE);t.setText(ChatMarkup.render(value));t.setTextIsSelectable(true);t.setPadding(dp(16),dp(8),dp(16),dp(8));box.addView(t);return box;
     }
     private LinearLayout dialogBody(ScrollView wrap){
         LinearLayout body=new LinearLayout(this);body.setOrientation(LinearLayout.VERTICAL);body.setPadding(dp(16),dp(8),dp(16),dp(8));wrap.addView(body);return body;
@@ -536,6 +551,8 @@ public final class ChatActivity extends Activity {
                 for(JSONObject task:data.tasks)if(id.equals(task.optString("agent"))){last="Last: "+("STARTED".equals(task.optString("state"))?"unconfirmed":task.optString("state"));break;}
                 body.addView(button(agent.optString("name")+" · "+last,()->{d.dismiss();agentDetail(agent);}));
             }
+            int completed=0,unconfirmed=0;for(JSONObject task:data.tasks){if("COMPLETED".equals(task.optString("state")))completed++;else if("STARTED".equals(task.optString("state")))unconfirmed++;}
+            body.addView(label(data.agents.size()+" profiles  ·  "+completed+" completed  ·  "+unconfirmed+" unconfirmed",14,NemoUi.ACCENT));
             body.addView(label("Task history · latest 100",17,WHITE));
             if(data.tasks.isEmpty())body.addView(label("No agent tasks yet.",14,WHITE));
             for(JSONObject task:data.tasks){
@@ -773,7 +790,7 @@ public final class ChatActivity extends Activity {
         body.addView(label("RuStudio · HTTPS Streamable HTTP",19,WHITE));
         body.addView(label("Open RuStudio MCP → General, enable MCP and wait for the remote relay to connect. Copy its current Endpoint URL and Token privately. Keep the target place open. No token is saved, logged or sent to Codex.",14,ORANGE));
         boolean connected=ruClient!=null&&Objects.equals(ruOwner,ownerKey)&&ruTarget!=null;
-        body.addView(label(connected?"Paired target (last verified):\n"+RuPolicy.label(ruTarget):"Not connected",15,WHITE));
+        TextView connection=label(connected?"PAIRED · Last verified target\n"+RuPolicy.label(ruTarget):"DISCONNECTED · Pair a target to begin",15,connected?NemoUi.ACCENT:NemoUi.MUTED);connection.setPadding(dp(12),dp(12),dp(12),dp(12));connection.setBackground(NemoUi.surface(this,NemoUi.PANEL,NemoUi.BORDER,16));body.addView(connection);
         AlertDialog d=new AlertDialog.Builder(this).setTitle("MCP Hub").setView(wrap).setNegativeButton("Close",null).create();
         if(connected){
             if(getPackageName().endsWith(".team"))body.addView(button("Permission Manager",()->{d.dismiss();openPermissions();}));
@@ -813,7 +830,7 @@ public final class ChatActivity extends Activity {
         ScrollView wrap=new ScrollView(this);LinearLayout body=dialogBody(wrap);
         body.addView(label("Local text editor · "+studioName,17,WHITE));
         body.addView(label("Open one user-selected UTF-8 file or start a draft. Export a copy via Android's file picker. No shell or automatic file writes.",13,ORANGE));
-        EditText editor=labField("Code / text",studioText,24000,8);editor.setTypeface(android.graphics.Typeface.MONOSPACE);body.addView(editor);
+        EditText editor=labField("Code / text",studioText,24000,8);editor.setTypeface(android.graphics.Typeface.MONOSPACE);editor.setTextSize(14);editor.setPadding(dp(12),dp(12),dp(12),dp(12));editor.setBackground(NemoUi.surface(this,NemoUi.BG,NemoUi.BORDER,12));body.addView(editor);TextView counter=label(studioText.length()+" / 24000 characters",12,NemoUi.MUTED);body.addView(counter);editor.addTextChangedListener(new android.text.TextWatcher(){public void beforeTextChanged(CharSequence x,int start,int count,int after){}public void onTextChanged(CharSequence x,int start,int before,int count){counter.setText(x.length()+" / 24000 characters");}public void afterTextChanged(android.text.Editable x){}});
         AlertDialog d=new AlertDialog.Builder(this).setTitle("Developer Studio").setView(wrap).setNegativeButton("Close",(x,y)->{studioText=editor.getText().toString();}).create();
         body.addView(button("Open text file",()->{
             studioText=editor.getText().toString();
@@ -1070,7 +1087,7 @@ public final class ChatActivity extends Activity {
         });
     }
     private void viewRecord(ChatHistory.Record r){
-        ScrollView box=new ScrollView(this);TextView txt=label(r.body,15,WHITE);txt.setTextIsSelectable(true);box.addView(txt);
+        ScrollView box=new ScrollView(this);TextView txt=label("",15,WHITE);txt.setText(ChatMarkup.render(r.body));txt.setTextIsSelectable(true);box.addView(txt);
         new AlertDialog.Builder(this).setTitle("Saved transcript").setView(box).setNegativeButton("Close",null).setNeutralButton("Delete",(d,w)->new AlertDialog.Builder(this).setTitle("Delete this local transcript?").setNegativeButton("Cancel",null).setPositiveButton("Delete",(dd,ww)->{
             if(busy)return;busy=true;controls();worker.execute(()->{
                 try{if(!Objects.equals(ownerKey,storageKey(engine.account(false))))throw new IOException("Account changed");history.delete(ownerKey,r.id);ui(()->status.setText("Local transcript deleted."));}

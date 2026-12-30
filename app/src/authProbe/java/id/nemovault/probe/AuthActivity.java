@@ -25,10 +25,10 @@ public final class AuthActivity extends Activity {
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
-        getWindow().setStatusBarColor(0xff101010);
-        getWindow().setNavigationBarColor(0xff101010);
+        getWindow().setStatusBarColor(NemoUi.BG);
+        getWindow().setNavigationBarColor(NemoUi.BG);
         ScrollView scroll = new ScrollView(this);
-        scroll.setBackgroundColor(0xff101010);
+        scroll.setBackgroundColor(NemoUi.BG);
         scroll.setFillViewport(true);
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
@@ -36,18 +36,18 @@ public final class AuthActivity extends Activity {
         panel.setPadding(pad,pad,pad,pad);
         scroll.addView(panel);
         ImageView logo = new ImageView(this);
-        logo.setImageResource(R.drawable.nemo);
+        logo.setImageResource(R.drawable.nemo_brand);
         logo.setContentDescription("Nemo Vault");
         panel.addView(logo,new LinearLayout.LayoutParams(pad*3,pad*3));
-        text(panel,"Nemo Vault",32,0xffffffff);
-        text(panel,"A brain that grows with you.",18,0xffff711d);
+        text(panel,"Nemo Vault",32,0xffffffff).setText(NemoUi.brand("Nemo Vault"));
+        text(panel,"A brain that grows with you.",18,NemoUi.ACCENT);
         text(panel,"ChatGPT sign-in · personal runtime test",19,0xffffffff);
         text(panel,"We follow OpenAI’s ChatGPT usage policies.\nFree to use. Powered by Codex.\nNemo Vault charges no fees. Codex access, usage limits and any applicable subscription or AI usage charges are managed by OpenAI.",14,0xffdddddd);
-        text(panel,"Independent project; not endorsed by OpenAI. Official device-code authorization only. Your password stays in the browser; local credentials are managed by Codex in this app's private, non-backup storage. Command execution and project tools are not enabled.",14,0xffbbbbbb);
+        text(panel,"Independent project; not endorsed by OpenAI. Official device-code authorization only. Your password stays in the browser; local credentials are managed by Codex in this app's private, non-backup storage. Chat and agent workspace use explicit tool permissions.",14,0xffbbbbbb);
         text(panel,"Android "+android.os.Build.VERSION.RELEASE+" · "+java.util.Arrays.toString(android.os.Build.SUPPORTED_ABIS),13,0xffbbbbbb);
         status = text(panel,"Checking engine…",17,0xffffffff);
-        login = button(panel,"Continue with ChatGPT",()->start("login"));
-        code = text(panel,"",24,0xffff711d);
+        login = button(panel,"Continue with ChatGPT",()->start("login"));NemoUi.primary(login);
+        code = text(panel,"",24,NemoUi.ACCENT);
         code.setVisibility(View.GONE);
         text(panel,"Only enter a code you personally requested in Nemo Vault. Do not send it to anyone. Enable device-code login in ChatGPT Security settings if required by your account or workspace.",13,0xffbbbbbb);
         browser = button(panel,"Open official sign-in page",()->{
@@ -216,8 +216,7 @@ public final class AuthActivity extends Activity {
     }
 
     private Button button(LinearLayout panel,String title,Runnable action) {
-        Button b=new Button(this);b.setText(title);b.setAllCaps(false);b.setMinHeight(48);
-        b.setOnClickListener(v->action.run());panel.addView(b);return b;
+        Button b=NemoUi.button(this,title,action);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=NemoUi.dp(this,8);panel.addView(b,lp);return b;
     }
 
     @Override protected void onDestroy() {

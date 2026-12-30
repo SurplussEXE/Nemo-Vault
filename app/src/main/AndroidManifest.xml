@@ -1,8 +1,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <!-- Deliberately offline. This diagnostic cannot authenticate or run a chat. -->
     <application android:allowBackup="false" android:extractNativeLibs="true"
-        android:label="Nemo Vault Probe" android:icon="@drawable/nemo"
-        android:theme="@android:style/Theme.Material.NoActionBar">
+        android:label="Nemo Vault Probe" android:icon="@drawable/nemo_brand"
+        android:theme="@style/NemoTheme">
         <activity android:name=".MainActivity" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>

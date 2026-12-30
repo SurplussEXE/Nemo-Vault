@@ -68,3 +68,11 @@ Use an x86_64 Android emulator, API 30. CI builds the diagnostic and tests a rea
 No embedded credentials; Codex manages account tokens in private app storage. No paid service or proxy. No disabling sandbox to solve compatibility. Nemo Vault is not endorsed by OpenAI. See [security and privacy](docs/SECURITY.md) and [runtime gate](docs/RUNTIME.md).
 
 Nemo Vault's new original material is reserved for owner-authorized use and is not licensed for general public redistribution. Earlier licensing grants are not retroactively revoked. Third-party code, including Codex, remains under its respective upstream licenses; see [LICENSE](LICENSE) and [historical Apache license text](LICENSE-APACHE-2.0.txt).
+
+
+## v0.10 — Native UI beta
+
+- Compact setup and floating workspace navigation; native black/white theme with turquoise Nemo branding and supplied crab icon.
+- Selectable basic Markdown styling for streamed chat (source punctuation preserved), real Agent history counts, Brain Map empty-state guidance, clearer MCP status and editor character counter.
+- ARMv7/ARM64 CI builds use the existing team app ID. The previous workflow used debug signing, so an in-place update is not guaranteed. Export Brain memories first; skills and chat history are not transferred by this backup.
+- Live device tests remain pending.

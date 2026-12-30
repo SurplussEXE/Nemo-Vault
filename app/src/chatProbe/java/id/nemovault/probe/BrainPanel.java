@@ -29,12 +29,12 @@ final class BrainPanel {
     }
     private int dp(int i){return (int)(activity.getResources().getDisplayMetrics().density*i+.5f);}
     private TextView text(String s,int size,int color){TextView t=new TextView(activity);t.setText(s);t.setTextSize(size);t.setTextColor(color);t.setPadding(0,dp(6),0,dp(6));return t;}
-    private Button button(String label,Runnable action){Button b=new Button(activity);b.setText(label);b.setAllCaps(false);b.setOnClickListener(v->{if(!inFlight)action.run();});return b;}
+    private Button button(String label,Runnable action){return NemoUi.button(activity,label,()->{if(!inFlight)action.run();});}
     private EditText field(String hint,String value,int max){EditText e=new EditText(activity);e.setHint(hint);e.setText(value);e.setTextColor(0xffeeeeee);e.setHintTextColor(0xff999999);e.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(max)});return e;}
     private Spinner spinner(String[] options){Spinner s=new Spinner(activity);ArrayAdapter<String> a=new ArrayAdapter<>(activity,android.R.layout.simple_spinner_item,options);a.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);s.setAdapter(a);return s;}
     void show(){
-        root=new LinearLayout(activity);root.setOrientation(LinearLayout.VERTICAL);root.setPadding(dp(16),dp(12),dp(16),dp(12));root.setBackgroundColor(0xff101010);
-        root.addView(text("Brain Vault",26,0xffffffff));root.addView(text("Private to this account and workspace · local SQLite",13,0xffff711d));
+        root=new LinearLayout(activity);root.setOrientation(LinearLayout.VERTICAL);root.setPadding(dp(16),dp(12),dp(16),dp(12));root.setBackgroundColor(NemoUi.BG);
+        root.addView(text("Brain Vault",26,0xffffffff));root.addView(text("Private to this account and workspace · local SQLite",13,NemoUi.ACCENT));
         search=field("Search memories","",200);search.setSingleLine(true);root.addView(search);
         String[] options=new String[BrainPolicy.CATEGORIES.length+1];options[0]="All categories";System.arraycopy(BrainPolicy.CATEGORIES,0,options,1,BrainPolicy.CATEGORIES.length);
         category=spinner(options);root.addView(category,new LinearLayout.LayoutParams(-1,dp(42)));
@@ -58,13 +58,13 @@ final class BrainPanel {
     }
     private void render(){
         if(!dialog.isShowing())return;
-        content.removeAllViews();notice.setText(entries.size()+" matching memories"+(entries.size()==100?" · first 100 shown":"")+(graph?" · map up to 24; amber links = shared project/tag":""));
-        if(graph){content.addView(new BrainGraphView(activity,entries,this::detail),new LinearLayout.LayoutParams(-1,-1));return;}
+        content.removeAllViews();notice.setText(entries.size()+" matching memories"+(entries.size()==100?" · first 100 shown":"")+(graph?" · map up to 24; turquoise links = shared project/tag":""));
+        if(graph){if(entries.isEmpty()){content.addView(text("Your Brain is empty. Add a reviewed memory or import a backup from the Workspace menu. Nodes appear only for real saved memories.",15,NemoUi.MUTED));content.addView(button("Add first memory",()->edit(new BrainPolicy.Memory())));}else content.addView(new BrainGraphView(activity,entries,this::detail),new LinearLayout.LayoutParams(-1,-1));return;}
         ScrollView scroll=new ScrollView(activity);LinearLayout list=new LinearLayout(activity);list.setOrientation(LinearLayout.VERTICAL);scroll.addView(list);
         if(entries.isEmpty())list.addView(text("No memories yet. Add a reviewed memory or try another search.",15,0xffaaaaaa));
         for(BrainPolicy.Memory m:entries){
-            LinearLayout item=new LinearLayout(activity);item.setOrientation(LinearLayout.VERTICAL);item.setPadding(dp(10),dp(8),dp(10),dp(8));item.setBackgroundColor(0xff202020);
-            item.addView(text(m.title,17,0xffffffff));item.addView(text(m.category+" · "+m.confidence+"% confidence"+(m.pinned?" · Pinned":"")+(m.locked?" · Locked":""),12,0xffff711d));
+            LinearLayout item=new LinearLayout(activity);item.setOrientation(LinearLayout.VERTICAL);item.setPadding(dp(10),dp(8),dp(10),dp(8));item.setBackground(NemoUi.surface(activity,NemoUi.PANEL,NemoUi.BORDER,16));
+            item.addView(text(m.title,17,0xffffffff));item.addView(text(m.category+" · "+m.confidence+"% confidence"+(m.pinned?" · Pinned":"")+(m.locked?" · Locked":""),12,NemoUi.ACCENT));
             item.addView(text(m.body.length()>120?m.body.substring(0,120)+"…":m.body,14,0xffdddddd));item.setOnClickListener(v->{if(!inFlight)detail(m);});
             LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(-1,-2);params.bottomMargin=dp(6);list.addView(item,params);
         }
@@ -91,7 +91,7 @@ final class BrainPanel {
     void edit(BrainPolicy.Memory draft){
         if(inFlight)return;
         ScrollView wrap=new ScrollView(activity);LinearLayout body=new LinearLayout(activity);body.setOrientation(LinearLayout.VERTICAL);body.setPadding(dp(16),dp(6),dp(16),dp(6));wrap.addView(body);
-        body.addView(text("Review before saving. Do not store passwords, tokens, cookies, API keys or other secrets.",13,0xffff711d));
+        body.addView(text("Review before saving. Do not store passwords, tokens, cookies, API keys or other secrets.",13,NemoUi.ACCENT));
         EditText title=field("Title",draft.title,100);body.addView(title);EditText memory=field("Memory",draft.body,BrainPolicy.MAX_BODY);memory.setMinLines(3);memory.setMaxLines(7);body.addView(memory);
         body.addView(text("Category",13,0xffdddddd));Spinner cat=spinner(BrainPolicy.CATEGORIES);cat.setSelection(Math.max(0,Arrays.asList(BrainPolicy.CATEGORIES).indexOf(draft.category)));body.addView(cat);
         EditText tags=field("Tags (comma separated)",draft.tags,160);body.addView(tags);EditText project=field("Project (optional)",draft.project,100);body.addView(project);EditText source=field("Source",draft.source,120);body.addView(source);
