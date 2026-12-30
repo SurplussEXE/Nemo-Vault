@@ -1,0 +1,111 @@
+name: Android ARMv7 native executable and diagnostic APK
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/native-armv7-build.yml'
+      - 'native-port/Cargo.lock.patch'
+      - 'tools/build-armv7-port.sh'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: native-armv7-build-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build-armv7:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check out pinned official Codex source
+        uses: actions/checkout@v4
+        with:
+          repository: openai/codex
+          ref: cc8ab2ea5654c15673ca3095fee461c88429a0c3
+          path: upstream/codex
+          persist-credentials: false
+      - name: Check out pinned MXC source
+        uses: actions/checkout@v4
+        with:
+          repository: microsoft/mxc
+          ref: d666552e8d88074f337ac522973341221f5f15cb
+          path: upstream/mxc
+          persist-credentials: false
+      - name: Free unused hosted-runner disk
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost
+          df -h
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'ndk;27.2.12479018'
+      - name: Build and inspect native Android executable
+        env:
+          NEMO_NATIVE_MODE: build
+        run: bash tools/build-armv7-port.sh
+      - name: Save native build reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-armv7-build-report
+          path: native-armv7-report/
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Preserve linked ARMv7 engine
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-armv7-engine
+          path: native-armv7-bin/
+          if-no-files-found: error
+          retention-days: 14
+  package-armv7:
+    needs: build-armv7
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: native-armv7-engine
+          path: native-armv7-bin
+      - name: Verify and package native engine
+        run: |
+          (cd native-armv7-bin && sha256sum -c SHA256SUMS)
+          mkdir -p app/src/main/jniLibs/armeabi-v7a app/src/main/assets/licenses
+          cp native-armv7-bin/*.so app/src/main/jniLibs/armeabi-v7a/
+          cp native-armv7-bin/licenses/* app/src/main/assets/licenses/
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+      - name: Build offline ARMv7 diagnostic APK
+        run: gradle --no-daemon -PprobeAbi=armeabi-v7a :app:assembleDebug
+      - name: Verify APK files
+        run: |
+          mkdir -p delivery
+          cp app/build/outputs/apk/debug/app-debug.apk delivery/Nemo-Vault-armv7-runtime-probe.apk
+          (cd delivery && sha256sum *.apk > SHA256SUMS)
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose delivery/Nemo-Vault-armv7-runtime-probe.apk
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging delivery/Nemo-Vault-armv7-runtime-probe.apk | tee delivery/badging.txt
+          grep -F "native-code: 'armeabi-v7a'" delivery/badging.txt
+          unzip -tq delivery/Nemo-Vault-armv7-runtime-probe.apk
+          unzip -l delivery/Nemo-Vault-armv7-runtime-probe.apk | grep 'lib/armeabi-v7a/libcodex_probe.so'
+          unzip -l delivery/Nemo-Vault-armv7-runtime-probe.apk | grep 'assets/licenses/MXC-LICENSE.txt'
+          unzip -l delivery/Nemo-Vault-armv7-runtime-probe.apk | grep 'assets/licenses/Codex-LICENSE.txt'
+          ls -lh delivery/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nemo-vault-armv7-offline-diagnostic
+          path: delivery/
+          if-no-files-found: error
+          retention-days: 14
