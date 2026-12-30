@@ -78,6 +78,21 @@ assert s.count(old) == 1
 manifest.write_text(s.replace(old, new))
 tomllib.loads(manifest.read_text())
 PY
+# ARMv7 Android's stat mode is u32 while libc's S_IF* constants are u16.
+# Widen constants losslessly; keep SYMLINK_NOFOLLOW, link rejection and flags intact.
+python3 - <<'PY'
+from pathlib import Path
+import re
+p = Path("exec-server/src/no_follow/unix.rs")
+s = p.read_text()
+start = s.index("fn file_metadata(metadata: Stat, created_at_ms: i64)")
+head, tail = s[:start], s[start:]
+assert tail.count("metadata.st_mode & libc::S_IFMT") == 2
+tail, count = re.subn(r"libc::S_IF(?:MT|LNK|DIR|REG)\b", lambda m: "u32::from(" + m.group() + ")", tail)
+assert count == 7, count
+p.write_text(head + tail)
+PY
+git diff -- exec-server/src/no_follow/unix.rs > "$report/armv7-mode-types.patch"
 case "${NEMO_NATIVE_MODE:-check}" in
   check)
     cargo +"$toolchain" check --target armv7-linux-androideabi -p codex-app-server --bin codex-app-server
