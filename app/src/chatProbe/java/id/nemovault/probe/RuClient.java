@@ -53,7 +53,7 @@ final class RuClient {
         throw new IOException("MCP stream ended without result");
     }
     JSONObject connect()throws Exception{
-        JSONObject init=rpc("initialize",new JSONObject().put("protocolVersion",version).put("capabilities",new JSONObject()).put("clientInfo",new JSONObject().put("name","Nemo Vault").put("version","0.8.0")),false);
+        JSONObject init=rpc("initialize",new JSONObject().put("protocolVersion",version).put("capabilities",new JSONObject()).put("clientInfo",new JSONObject().put("name","Nemo Vault").put("version","0.9.0")),false);
         version=init.getString("protocolVersion");if(!Arrays.asList("2025-11-25","2025-06-18","2025-03-26").contains(version))throw new IOException("Unsupported MCP version");
         rpc("notifications/initialized",new JSONObject(),true);
         String cursor="";for(int page=0;page<4;page++){
@@ -90,6 +90,16 @@ final class RuClient {
         String text=new JSONObject().put("items",list).put("total",r.optInt("total")).toString();
         if(text.length()>16000||BrainPolicy.hasSecret(text)||text.contains(token))throw new IOException("Scene result exceeded safety limit.");
         return text;
+    }
+    JSONObject checkScene(String path,String cls)throws Exception{
+        verified();path=WorkspacePolicy.scenePath(path);cls=WorkspacePolicy.sceneClass(cls);
+        String name=path.substring(path.lastIndexOf('.')+1);
+        JSONObject tree=call("get_tree",new JSONObject().put("path","Workspace").put("name",name).put("depth",8).put("limit",100));
+        String outcome=WorkspacePolicy.sceneOutcome(tree,path,cls);
+        JSONArray matches=new JSONArray(),items=tree.getJSONArray("items");
+        for(int i=0;i<items.length();i++){JSONObject item=items.optJSONObject(i);if(item!=null&&path.equals(item.optString("path")))matches.put(new JSONObject().put("path",path).put("class",item.optString("class")).put("id",item.optString("id")));}
+        JSONObject evidence=new JSONObject().put("state",outcome).put("path",path).put("expectedClass",cls).put("matches",matches).put("searchTotal",tree.optInt("total")).put("completePage",tree.has("next_offset")&&tree.isNull("next_offset"));
+        safe(evidence.toString(),4000);return evidence;
     }
     private JSONObject object(String id,String... fields)throws Exception{
         JSONObject r=call("get_properties",new JSONObject().put("path",id).put("properties",new JSONArray(Arrays.asList(fields))));

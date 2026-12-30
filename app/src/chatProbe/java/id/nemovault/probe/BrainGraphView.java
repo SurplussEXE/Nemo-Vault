@@ -16,7 +16,7 @@ final class BrainGraphView extends View {
     private float scale=1f,offsetX,offsetY;
     BrainGraphView(Context c,List<BrainPolicy.Memory> records,Consumer<BrainPolicy.Memory> select){
         super(c);this.entries=new ArrayList<>(records.subList(0,Math.min(records.size(),24)));this.select=select;
-        setBackgroundColor(0xff141414);setContentDescription("Interactive memory graph. Pan, pinch to zoom, tap a memory. List view is also available.");
+        setBackgroundColor(0xff141414);setContentDescription("Interactive memory graph. Orange links indicate shared tag or project. Pan, pinch to zoom, tap a memory. List view is also available.");
         zoom=new ScaleGestureDetector(c,new ScaleGestureDetector.SimpleOnScaleGestureListener(){
             @Override public boolean onScale(ScaleGestureDetector d){scale=Math.max(.5f,Math.min(3f,scale*d.getScaleFactor()));invalidate();return true;}
         });
@@ -40,6 +40,7 @@ final class BrainGraphView extends View {
         super.onDraw(c);c.save();c.translate(getWidth()/2f+offsetX,getHeight()/2f+offsetY);c.scale(scale,scale);
         paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(dp(1));paint.setColor(0xff4a4a4a);
         for(int i=0;i<entries.size();i++){PointF p=point(i);c.drawLine(0,0,p.x,p.y,paint);}
+        paint.setColor(0xff946544);int linked=0;for(int i=0;i<entries.size()&&linked<36;i++)for(int j=i+1;j<entries.size()&&linked<36;j++)if(WorkspacePolicy.related(entries.get(i),entries.get(j))){PointF a=point(i),b=point(j);c.drawLine(a.x,a.y,b.x,b.y,paint);linked++;}
         paint.setStyle(Paint.Style.FILL);paint.setColor(0xffff711d);c.drawCircle(0,0,dp(27),paint);
         paint.setColor(0xff171717);paint.setTextAlign(Paint.Align.CENTER);paint.setTextSize(dp(11));c.drawText("BRAIN",0,dp(4),paint);
         for(int i=0;i<entries.size();i++){

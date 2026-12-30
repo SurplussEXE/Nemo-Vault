@@ -58,7 +58,7 @@ final class BrainPanel {
     }
     private void render(){
         if(!dialog.isShowing())return;
-        content.removeAllViews();notice.setText(entries.size()+" matching memories"+(entries.size()==100?" · first 100 shown":"")+(graph?" · map shows up to 24":""));
+        content.removeAllViews();notice.setText(entries.size()+" matching memories"+(entries.size()==100?" · first 100 shown":"")+(graph?" · map up to 24; amber links = shared project/tag":""));
         if(graph){content.addView(new BrainGraphView(activity,entries,this::detail),new LinearLayout.LayoutParams(-1,-1));return;}
         ScrollView scroll=new ScrollView(activity);LinearLayout list=new LinearLayout(activity);list.setOrientation(LinearLayout.VERTICAL);scroll.addView(list);
         if(entries.isEmpty())list.addView(text("No memories yet. Add a reviewed memory or try another search.",15,0xffaaaaaa));
