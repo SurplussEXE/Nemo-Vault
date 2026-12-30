@@ -1,0 +1,119 @@
+name: Android installation recovery and ABI diagnostics
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/install-recovery.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: install-recovery-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  abi-check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+      - name: Build ABI-only checker (no native code)
+        run: |
+          gradle --no-daemon -PabiCheckOnly=true :app:assembleDebug
+          mkdir -p delivery
+          cp app/build/outputs/apk/debug/app-debug.apk delivery/Nemo-Vault-ABI-Check.apk
+      - name: Check APK signature and absence of native libraries
+        run: |
+          apk=delivery/Nemo-Vault-ABI-Check.apk
+          bt="$ANDROID_HOME/build-tools/35.0.0"
+          "$bt/apksigner" verify --verbose "$apk"
+          "$bt/aapt" dump badging "$apk" | tee delivery/badging.txt
+          grep -F "package: name='id.nemovault.abicheck'" delivery/badging.txt
+          if unzip -Z1 "$apk" | grep -E '^lib/[^/]+/[^/]+\.so$'; then exit 1; fi
+          unzip -tq "$apk"
+          (cd delivery && sha256sum *.apk > SHA256SUMS)
+          ls -lh delivery
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nemo-vault-abi-check
+          path: delivery/
+          if-no-files-found: error
+          retention-days: 14
+  arm64-repackage:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: native-arm64-engine
+          run-id: 52584319302
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: native-arm64-bin
+      - name: Verify saved ARM64 engine and licenses
+        run: (cd native-arm64-bin && sha256sum -c SHA256SUMS)
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0 ndk;27.2.12479018'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+      - name: Reduce size without recompiling the preserved engine
+        run: |
+          set -euo pipefail
+          ndk="$ANDROID_HOME/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          target=app/src/main/jniLibs/arm64-v8a
+          mkdir -p "$target" app/src/main/assets/licenses delivery
+          cp native-arm64-bin/*.so "$target/"
+          cp native-arm64-bin/licenses/* app/src/main/assets/licenses/
+          "$ndk/llvm-strip" --strip-all "$target/libcodex_probe.so"
+          "$ndk/llvm-readelf" -h -l -d "$target/libcodex_probe.so" | tee delivery/engine-elf.txt
+          grep -F 'AArch64' delivery/engine-elf.txt
+          grep -F '/system/bin/linker64' delivery/engine-elf.txt
+          grep -F 'PIE' delivery/engine-elf.txt
+          ls -lh native-arm64-bin/libcodex_probe.so "$target/libcodex_probe.so"
+      - name: Build ARM64 runtime probe
+        run: |
+          gradle --no-daemon -PprobeAbi=arm64-v8a :app:assembleDebug
+          cp app/build/outputs/apk/debug/app-debug.apk delivery/Nemo-Vault-arm64-runtime-slim.apk
+      - name: Verify APK and packaged engine bytes
+        run: |
+          set -euo pipefail
+          apk=delivery/Nemo-Vault-arm64-runtime-slim.apk
+          bt="$ANDROID_HOME/build-tools/35.0.0"
+          "$bt/apksigner" verify --verbose "$apk"
+          "$bt/aapt" dump badging "$apk" | tee delivery/badging.txt
+          grep -F "native-code: 'arm64-v8a'" delivery/badging.txt
+          unzip -tq "$apk"
+          expected="$(sha256sum app/src/main/jniLibs/arm64-v8a/libcodex_probe.so | cut -d' ' -f1)"
+          actual="$(unzip -p "$apk" lib/arm64-v8a/libcodex_probe.so | sha256sum | cut -d' ' -f1)"
+          test "$actual" = "$expected"
+          unzip -Z1 "$apk" > delivery/apk-files.txt
+          grep -Fx 'assets/licenses/MXC-LICENSE.txt' delivery/apk-files.txt
+          grep -Fx 'assets/licenses/Codex-LICENSE.txt' delivery/apk-files.txt
+          (cd delivery && sha256sum *.apk > SHA256SUMS)
+          ls -lh delivery
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nemo-vault-arm64-runtime-slim
+          path: delivery/
+          if-no-files-found: error
+          retention-days: 14
