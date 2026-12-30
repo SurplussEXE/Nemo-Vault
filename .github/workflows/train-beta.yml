@@ -1,15 +1,5 @@
 name: Nemo Vault Training Beta - ARM32 and ARM64
 on:
-  push:
-    branches: [main]
-    paths:
-      - '.github/workflows/train-beta.yml'
-      - 'app/src/authProbe/**'
-      - 'app/src/chatProbe/**'
-      - 'app/src/trainProbe/**'
-      - 'app/src/testChatProbe/**'
-      - 'app/src/testTrainProbe/**'
-      - 'app/build.gradle.kts'
   workflow_dispatch:
 permissions:
   contents: read

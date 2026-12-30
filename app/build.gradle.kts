@@ -28,6 +28,14 @@ android {
             versionNameSuffix = "-chat-beta"
             matchingFallbacks += "release"
         }
+        create("agentsProbe") {
+            initWith(getByName("release"))
+            isDebuggable = false
+            signingConfig = signingConfigs.getByName("debug")
+            applicationIdSuffix = ".agents"
+            versionNameSuffix = "-agents-beta"
+            matchingFallbacks += "release"
+        }
         create("trainProbe") {
             initWith(getByName("release"))
             isDebuggable = false
@@ -50,6 +58,8 @@ android {
     sourceSets.maybeCreate("testBrainProbe").java.srcDir("src/testChatProbe/java")
     sourceSets.getByName("trainProbe").java.srcDirs("src/authProbe/java", "src/chatProbe/java")
     sourceSets.maybeCreate("testTrainProbe").java.srcDir("src/testChatProbe/java")
+    sourceSets.getByName("agentsProbe").java.srcDirs("src/authProbe/java", "src/chatProbe/java")
+    sourceSets.maybeCreate("testAgentsProbe").java.srcDir("src/testChatProbe/java")
     packaging { jniLibs { useLegacyPackaging = true; keepDebugSymbols += "**/libcodex_probe.so" } }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
 }

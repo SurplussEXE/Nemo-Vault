@@ -66,7 +66,7 @@ public final class AuthActivity extends Activity {
             .setTitle("Sign out of Nemo Vault?")
             .setMessage("Codex will remove its saved authorization for this app.")
             .setNegativeButton("Cancel",null).setPositiveButton("Sign out",(d,w)->start("logout")).show());
-        if ((getPackageName().endsWith(".chat") || getPackageName().endsWith(".brain") || getPackageName().endsWith(".train"))) {
+        if ((getPackageName().endsWith(".chat") || getPackageName().endsWith(".brain") || getPackageName().endsWith(".train") || getPackageName().endsWith(".agents"))) {
             chat = button(panel,"Open Codex Chat",()->{
                 if (!busy && signedIn) startActivity(new Intent().setClassName(getPackageName(),"id.nemovault.probe.ChatActivity"));
             });

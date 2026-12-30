@@ -1,0 +1,148 @@
+name: Nemo Vault Agents Beta - ARM32 and ARM64
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/agents-beta.yml'
+      - 'app/src/authProbe/**'
+      - 'app/src/chatProbe/**'
+      - 'app/src/agentsProbe/**'
+      - 'app/src/testChatProbe/**'
+      - 'app/src/testAgentsProbe/**'
+      - 'app/build.gradle.kts'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: nemo-vault-agents-beta
+  cancel-in-progress: true
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: native-armv7-engine
+          run-id: 52668245178
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: engines/armv7
+      - uses: actions/download-artifact@v4
+        with:
+          name: native-arm64-engine
+          run-id: 52584319302
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: engines/arm64
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+      - name: Reuse verified engines and test and build both personal chat APKs
+        shell: bash
+        run: |
+          set -euo pipefail
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          for target in armv7 arm64; do
+            if [[ "$target" == armv7 ]]; then abi=armeabi-v7a; machine=ARM; bits=ELF32; else abi=arm64-v8a; machine=AArch64; bits=ELF64; fi
+            (cd "engines/$target" && sha256sum -c SHA256SUMS)
+            readelf -h "engines/$target/libcodex_probe.so" | tee "engines/$target/elf.txt"
+            grep -E "Class: +$bits" "engines/$target/elf.txt"
+            grep -E "Machine: +$machine$" "engines/$target/elf.txt"
+            rm -rf app/src/main/jniLibs app/src/main/assets/licenses
+            mkdir -p "app/src/main/jniLibs/$abi" app/src/main/assets/licenses "delivery/$target"
+            cp "engines/$target/"*.so "app/src/main/jniLibs/$abi/"
+            cp "engines/$target/licenses/"* app/src/main/assets/licenses/
+            gradle --no-daemon -PnemoVersion=0.6.0 -PnemoVersionCode=6 -PprobeAbi="$abi" :app:clean :app:testAgentsProbeUnitTest :app:assembleAgentsProbe
+            apk="delivery/$target/Nemo-Vault-$target-agents-beta.apk"
+            mapfile -t built < <(find app/build/outputs/apk/agentsProbe -maxdepth 1 -type f -name "*.apk")
+            test "${#built[@]}" = 1
+            cp "${built[0]}" "$apk"
+            "$tools/apksigner" verify --verbose "$apk"
+            "$tools/aapt" dump badging "$apk" | tee "delivery/$target/badging.txt"
+            grep -F "native-code: '$abi'" "delivery/$target/badging.txt"
+            grep -F "package: name='id.nemovault.probe.agents'" "delivery/$target/badging.txt"
+            grep -F "launchable-activity: name='id.nemovault.probe.AuthActivity'" "delivery/$target/badging.txt"
+            grep -F "uses-permission: name='android.permission.INTERNET'" "delivery/$target/badging.txt"
+            if grep -F "application-debuggable" "delivery/$target/badging.txt"; then exit 1; fi
+            unzip -tq "$apk"
+            unzip -p "$apk" "lib/$abi/libcodex_probe.so" | sha256sum | cut -d' ' -f1 > "delivery/$target/packaged-engine.sha256"
+            sha256sum "engines/$target/libcodex_probe.so" | cut -d' ' -f1 | diff - "delivery/$target/packaged-engine.sha256"
+            unzip -l "$apk" | grep 'assets/licenses/Codex-LICENSE.txt'
+            unzip -l "$apk" | grep 'assets/licenses/MXC-LICENSE.txt'
+            (cd "delivery/$target" && sha256sum *.apk > SHA256SUMS)
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nemo-vault-armv7-agents-beta
+          path: delivery/armv7/
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nemo-vault-arm64-agents-beta
+          path: delivery/arm64/
+          if-no-files-found: error
+          retention-days: 14
+  publish:
+    needs: package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    permissions:
+      contents: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+      TAG: v0.6.0-agents-beta
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: nemo-vault-armv7-agents-beta
+          path: artifacts/armv7
+      - uses: actions/download-artifact@v4
+        with:
+          name: nemo-vault-arm64-agents-beta
+          path: artifacts/arm64
+      - name: Verify and publish new prerelease
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p delivery
+          for abi in armv7 arm64; do
+            (cd "artifacts/$abi" && sha256sum -c SHA256SUMS)
+            name="Nemo-Vault-$abi-agents-beta.apk"
+            unzip -tq "artifacts/$abi/$name"
+            cp "artifacts/$abi/$name" "delivery/$name"
+            (cd delivery && sha256sum "$name" > "$name.sha256")
+          done
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Tag already published; refusing to replace existing release."
+            exit 1
+          fi
+          cat > notes.txt <<'NOTES'
+          ## Milestone 0.6 — Multi-Agent Workspace Beta
+
+          The owner reported v0.5 passed on their device. Earlier real ARM32 sign-in, chat, history and reviewed Brain retrieval were reported and shown. ARM64 physical tests are still pending.
+
+          Named agent profiles (Developer, Designer, Reviewer, Tester, and custom roles), independent isolated Codex threads for each task, real response evidence and scoped task history. Explicit reviewed handoff of completed output to another agent, including reply handoffs, up to four hops from the root. Each new task can retrieve shared account/workspace Brain Vault references and preview the exact outbound role, task, handoff and memory context. Completed responses can be reviewed into Brain Vault. One active task at a time; one approved Codex turn per dispatch; Stop cancels an active turn. Up to 12 profiles, not 12 simultaneous models. No fake background agents.
+
+          Separate app ID id.nemovault.probe.agents; sign in again. Keep previous beta installs to preserve their data. CI test signing, no stable production upgrade key or data migration. Prior Brain, Training and Skill features included with a new local database. Local storage is app-private but not app-level encrypted; common secret detection is heuristic.
+
+          Physical validation pending: real two-way agent handoff, shared memory after restart, cancellation, account isolation and ARM64. This is text-only: no filesystem edits, code execution, MCP, live project permissions, automatic agent loops or parallel workers. Engine runs on-device; inference uses official remote Codex. No model weight training.
+
+          Independent project, not endorsed by OpenAI. Nemo Vault charges no fees; OpenAI manages Codex access, usage limits and applicable charges.
+          NOTES
+          gh release create "$TAG" --target "$GITHUB_SHA" --title "Nemo Vault v0.6.0 — Agents Beta" --prerelease --draft --notes-file notes.txt
+          gh release upload "$TAG" delivery/*
+          gh release edit "$TAG" --draft=false --prerelease
+          gh release view "$TAG" --json url,isPrerelease,isDraft,assets --jq '{url,isPrerelease,isDraft,assets: [.assets[].name]}'

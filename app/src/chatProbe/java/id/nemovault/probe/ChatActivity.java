@@ -33,6 +33,8 @@ public final class ChatActivity extends Activity {
     private ChatHistory history;
     private BrainStore brainStore;
     private LabStore labStore;
+    private AgentStore agentStore;
+    private Button agentsButton;
     private Button trainButton,skillButton;
     private String pendingSkillId="";
     private String pendingSkillOwner="";
@@ -69,7 +71,7 @@ public final class ChatActivity extends Activity {
         LinearLayout actions=new LinearLayout(this);
         newChat=button("New chat",()->startNew());historyButton=button("History",()->openHistory());Button back=button("Account",()->finish());
         actions.addView(newChat,new LinearLayout.LayoutParams(0,dp(48),1));actions.addView(historyButton,new LinearLayout.LayoutParams(0,dp(48),1));actions.addView(back,new LinearLayout.LayoutParams(0,dp(48),1));root.addView(actions);
-        if(getPackageName().endsWith(".brain")||getPackageName().endsWith(".train")){
+        if(getPackageName().endsWith(".brain")||(getPackageName().endsWith(".train")||getPackageName().endsWith(".agents"))){
             LinearLayout brainRow=new LinearLayout(this);
             brainButton=button("Brain Vault",()->{brainPanel=newBrainPanel();brainPanel.show();});
             saveLesson=button("Review last reply",()->{
@@ -81,10 +83,12 @@ public final class ChatActivity extends Activity {
             brainRow.addView(brainButton,new LinearLayout.LayoutParams(0,dp(46),1));brainRow.addView(saveLesson,new LinearLayout.LayoutParams(0,dp(46),1));root.addView(brainRow);
             useMemory=new CheckBox(this);useMemory.setText("Retrieve Brain memory (review before send)");useMemory.setTextColor(WHITE);useMemory.setTextSize(13);useMemory.setChecked(false);root.addView(useMemory);
         }
-        if(getPackageName().endsWith(".train")){
+        if((getPackageName().endsWith(".train")||getPackageName().endsWith(".agents"))){
             LinearLayout labRow=new LinearLayout(this);
             trainButton=button("Training Lab",()->openLab());skillButton=button("Skill Library",()->openSkills());
-            labRow.addView(trainButton,new LinearLayout.LayoutParams(0,dp(46),1));labRow.addView(skillButton,new LinearLayout.LayoutParams(0,dp(46),1));root.addView(labRow);
+            labRow.addView(trainButton,new LinearLayout.LayoutParams(0,dp(46),1));labRow.addView(skillButton,new LinearLayout.LayoutParams(0,dp(46),1));
+            if(getPackageName().endsWith(".agents")){agentsButton=button("Agents",this::openAgents);labRow.addView(agentsButton,new LinearLayout.LayoutParams(0,dp(46),1));agentStore=new AgentStore(getApplicationContext());}
+            root.addView(labRow);
             labStore=new LabStore(getApplicationContext());
         }
         scroll=new ScrollView(this);scroll.setFillViewport(true);
@@ -106,6 +110,7 @@ public final class ChatActivity extends Activity {
         stop.setEnabled(busy&&ready&&sendingTurn);
         if(brainButton!=null){boolean enabled=ready&&!busy&&ownerKey!=null;brainButton.setEnabled(enabled);saveLesson.setEnabled(enabled&&!lastCompletedAnswer.isEmpty());useMemory.setEnabled(enabled);}
         if(trainButton!=null){boolean enabled=ready&&!busy&&ownerKey!=null;trainButton.setEnabled(enabled);skillButton.setEnabled(enabled);}
+        if(agentsButton!=null)agentsButton.setEnabled(ready&&!busy&&ownerKey!=null);
         newChat.setEnabled(!busy);historyButton.setEnabled(!busy&&ready&&ownerKey!=null);
         models.setEnabled(ready&&!busy&&!threadStarted);efforts.setEnabled(ready&&!busy);input.setEnabled(ready&&!busy);
     }
@@ -471,6 +476,188 @@ public final class ChatActivity extends Activity {
         d.show();
     }
 
+
+    private static final class AgentOverview{
+        final List<JSONObject> agents,tasks;
+        AgentOverview(List<JSONObject> a,List<JSONObject> t){agents=a;tasks=t;}
+    }
+    private static final class AgentDispatch{
+        final String owner,id,task,source,prompt,model,effort,name;final int memoryCount;
+        AgentDispatch(String o,String i,String t,String s,String p,int n,String m,String e,String name){owner=o;id=i;task=t;source=s;prompt=p;memoryCount=n;model=m;effort=e;this.name=name;}
+    }
+    private void openAgents(){
+        runBrain((s,o)->new AgentOverview(agentStore.agents(o),agentStore.history(o)),(data,error)->{
+            if(error!=null){alert("Agents",error);return;}
+            ScrollView wrap=new ScrollView(this);LinearLayout body=dialogBody(wrap);
+            body.addView(label("Multi-Agent Workspace · one task at a time\nSeparate isolated Codex threads. Shared account Brain Vault; each handoff and memory reference requires your review.",14,ORANGE));
+            AlertDialog d=new AlertDialog.Builder(this).setTitle("Agents").setView(wrap).setNegativeButton("Close",null).create();
+            if(data.agents.isEmpty())body.addView(button("Add Developer, Designer, Reviewer, Tester",()->{
+                d.dismiss();runBrain((s,o)->{agentStore.starter(o);return true;},(v,e)->{if(e!=null)alert("Agents",e);else openAgents();});
+            }));
+            body.addView(button("Create named agent",()->{d.dismiss();createAgent();}));
+            for(JSONObject agent:data.agents){
+                String id=agent.optString("id");String last="No tasks yet";
+                for(JSONObject task:data.tasks)if(id.equals(task.optString("agent"))){last="Last: "+("STARTED".equals(task.optString("state"))?"unconfirmed":task.optString("state"));break;}
+                body.addView(button(agent.optString("name")+" · "+last,()->{d.dismiss();agentDetail(agent);}));
+            }
+            body.addView(label("Task history · latest 100",17,WHITE));
+            if(data.tasks.isEmpty())body.addView(label("No agent tasks yet.",14,WHITE));
+            for(JSONObject task:data.tasks){
+                String t=task.optString("task");body.addView(button(task.optString("name")+" · "+task.optString("state")+" · "+t.substring(0,Math.min(48,t.length())),()->{
+                    d.dismiss();openAgentTask(task.optString("id"));
+                }));
+            }
+            d.show();
+        });
+    }
+    private void createAgent(){
+        ScrollView wrap=new ScrollView(this);LinearLayout body=dialogBody(wrap);
+        EditText name=labField("Agent name","",50,1);body.addView(name);
+        EditText role=labField("Role, responsibilities and instructions","",1200,3);body.addView(role);
+        body.addView(label("Up to 12 named profiles. A profile is not a running process. The selected Codex model handles each task.",13,ORANGE));
+        AlertDialog d=new AlertDialog.Builder(this).setTitle("New agent").setView(wrap).setNegativeButton("Cancel",null).setPositiveButton("Create",null).create();
+        d.setOnShowListener(x->d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+            String n=name.getText().toString(),r=role.getText().toString();d.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
+            runBrain((s,o)->{agentStore.add(o,n,r);return true;},(result,error)->{if(error!=null){d.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(true);alert("Agent",error);}else{d.dismiss();openAgents();}});
+        }));d.show();
+    }
+    private void agentDetail(JSONObject agent){
+        ScrollView wrap=new ScrollView(this);LinearLayout body=dialogBody(wrap);body.addView(label(agent.optString("role"),16,WHITE));
+        AlertDialog d=new AlertDialog.Builder(this).setTitle(agent.optString("name")).setView(wrap).setNegativeButton("Back",null).create();
+        body.addView(button("Assign task",()->{d.dismiss();agentTaskForm(agent,null);}));
+        body.addView(button("View this agent's task history",()->{
+            d.dismiss();runBrain((s,o)->agentStore.history(o),(rows,error)->{
+                if(error!=null){alert("History",error);return;}
+                ScrollView box=new ScrollView(this);LinearLayout list=dialogBody(box);
+                AlertDialog historyDialog=new AlertDialog.Builder(this).setTitle(agent.optString("name")+" · tasks").setView(box).setNegativeButton("Close",null).create();
+                int found=0;
+                for(JSONObject row:rows)if(agent.optString("id").equals(row.optString("agent"))){found++;String t=row.optString("task");list.addView(button(row.optString("state")+" · "+t.substring(0,Math.min(60,t.length())),()->{historyDialog.dismiss();openAgentTask(row.optString("id"));}));}
+                if(found==0)list.addView(label("No saved tasks.",15,WHITE));historyDialog.show();
+            });
+        }));
+        d.show();
+    }
+    private void agentTaskForm(JSONObject agent,JSONObject source){
+        ScrollView wrap=new ScrollView(this);LinearLayout body=dialogBody(wrap);
+        body.addView(label(source==null?"Assign one new task. A fresh isolated thread will be created.":"Handoff from "+source.optString("name")+" · the actual saved output will be sent after review.",14,ORANGE));
+        EditText task=labField("Task",source==null?"":"Review the previous agent's work, identify issues, and propose improvements.",4000,4);body.addView(task);
+        CheckBox brain=new CheckBox(this);brain.setText("Retrieve shared Brain Vault memory");brain.setChecked(true);body.addView(brain);
+        body.addView(label("Selected memories are references only. Nothing is sent without your approval. One turn uses your Codex allowance.",13,ORANGE));
+        AlertDialog d=new AlertDialog.Builder(this).setTitle("Task for "+agent.optString("name")).setView(wrap).setNegativeButton("Cancel",null).setPositiveButton("Review dispatch",null).create();
+        d.setOnShowListener(x->d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+            String text=task.getText().toString(),sourceId=source==null?"":source.optString("id"),id=agent.optString("id");
+            boolean retrieve=brain.isChecked();int index=models.getSelectedItemPosition();
+            if(index<0||index>=available.size()){alert("Agents","No supported model selected.");return;}
+            String model=available.get(index).id;Object selected=efforts.getSelectedItem();String effort=selected==null||"Default".equals(selected.toString())?null:selected.toString();
+            d.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
+            runBrain((s,o)->{
+                JSONObject profile=agentStore.profile(o,id);JSONObject prior=sourceId.isEmpty()?null:agentStore.task(o,sourceId);
+                BrainPolicy.Pack pack=retrieve?BrainPolicy.context(s.list(o,text,"",100),text):new BrainPolicy.Pack("",0);
+                return new AgentDispatch(o,id,LabPolicy.checked(text,4000,"task"),sourceId,AgentPolicy.prompt(profile,text,prior,pack.text),pack.count,model,effort,profile.getString("name"));
+            },(dispatch,error)->{
+                d.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(true);
+                if(error!=null){alert("Dispatch blocked",error);return;}
+                new AlertDialog.Builder(this).setTitle("Review exact outgoing context · "+dispatch.memoryCount+" Brain references")
+                    .setView(readBox("Model: "+dispatch.model+"\n\n"+dispatch.prompt))
+                    .setNegativeButton("Cancel",null).setPositiveButton("Run one agent turn",(a,b)->{d.dismiss();runAgent(dispatch);}).show();
+            });
+        }));d.show();
+    }
+    private void runAgent(AgentDispatch dispatch){
+        if(busy||!ready||!Objects.equals(ownerKey,dispatch.owner))return;
+        busy=true;sendingTurn=true;stopRequested.set(false);controls();status.setText(dispatch.name+" · verifying dispatch…");
+        worker.execute(()->{
+            JSONObject row=null;boolean validAccount=false,fatal=false;
+            String state="FAILED",output="",detail="No completed agent result.";
+            try{
+                if(!Objects.equals(dispatch.owner,storageKey(engine.account(false))))throw new IOException("Account changed");
+                validAccount=true;
+                if(stopRequested.get()){detail="Cancelled before dispatch.";return;}
+                row=agentStore.begin(dispatch.owner,dispatch.id,dispatch.task,dispatch.source,dispatch.model,dispatch.memoryCount);
+                if(stopRequested.get()){state="CANCELLED";detail="Cancelled before sending.";}
+                else{
+                    File cwd=new File(getCacheDir(),"empty-agent-workspace");
+                    if(!cwd.isDirectory()&&!cwd.mkdirs())throw new IOException("Workspace unavailable");
+                    JSONObject started=engine.request("thread/start",ChatProtocol.startParams(dispatch.model,cwd.getAbsolutePath()),90);
+                    String id=ChatProtocol.verifiedThread(started);row.put("model",started.getString("model"));
+                    if(stopRequested.get()){state="CANCELLED";detail="Cancelled before sending.";}
+                    else{
+                        ChatProtocol.Stream stream=new ChatProtocol.Stream(id);final long[] last={0};
+                        engine.setNotificationHandler(event->{
+                            if("account/updated".equals(event.optString("method"))){
+                                JSONObject params=event.optJSONObject("params");
+                                if(params!=null&&!"chatgpt".equals(params.optString("authMode")))throw new IOException("Authentication changed");
+                            }
+                            stream.onEvent(event);
+                            long now=SystemClock.elapsedRealtime();
+                            if(now-last[0]>=600){last[0]=now;int n=stream.characters;ui(()->{if(!stopRequested.get())status.setText(dispatch.name+" · working · "+n+" response characters");});}
+                        });
+                        ui(()->status.setText(dispatch.name+" · live Codex turn · Stop to cancel"));
+                        stream.acceptStart(engine.request("turn/start",ChatProtocol.turnParams(id,dispatch.prompt,dispatch.effort),60));
+                        long deadline=SystemClock.elapsedRealtime()+180000L;boolean interrupt=false;
+                        while(!stream.done()){
+                            if((stopRequested.get()||destroyed||SystemClock.elapsedRealtime()>deadline)&&!interrupt){
+                                interrupt=true;engine.request("turn/interrupt",new JSONObject().put("threadId",id).put("turnId",stream.turn),15);deadline=SystemClock.elapsedRealtime()+15000L;
+                            }
+                            if(interrupt&&SystemClock.elapsedRealtime()>deadline)throw new TimeoutException("Interrupt timeout");
+                            if(!stream.done())engine.pumpNotification();
+                        }
+                        if(!Objects.equals(dispatch.owner,storageKey(engine.account(false))))throw new IOException("Account changed");
+                        if("completed".equals(stream.status)&&!interrupt&&!stopRequested.get()){
+                            String text=stream.text();
+                            if(AgentPolicy.usableOutput(text)){output=text;state="COMPLETED";detail="Real Codex response saved. Ready for reviewed handoff.";}
+                            else{state="UNSAVED";detail="Response empty, too large, or possible secret. No handoff is available.";}
+                        }else{state=interrupt||stopRequested.get()||"interrupted".equals(stream.status)?"CANCELLED":"FAILED";detail="No completed result.";}
+                    }
+                }
+            }catch(Exception e){
+                if(row==null&&validAccount&&e instanceof IllegalArgumentException)detail=e.getMessage();
+                else{fatal=true;output="";state="FAILED";detail="Agent blocked or disconnected. Reconnect before retrying.";closeEngine();}
+            }finally{
+                if(engine!=null)engine.setNotificationHandler(null);
+                JSONObject saved=null;String message=detail;
+                if(row!=null){
+                    try{row.put("state",state).put("output",output).put("detail",detail);agentStore.finish(dispatch.owner,row);saved=row;}
+                    catch(Exception e){message="Result could not be saved. No completed handoff recorded.";}
+                }
+                final JSONObject result=saved;final String notice=message;final boolean blocked=fatal||!validAccount;
+                ui(()->{busy=false;sendingTurn=false;if(blocked)ready=false;controls();status.setText(dispatch.name+" · "+notice);if(result!=null&&!blocked)showAgentResult(result);});
+            }
+        });
+    }
+    private void openAgentTask(String id){
+        runBrain((s,o)->agentStore.task(o,id),(result,error)->{if(error!=null)alert("Task history",error);else showAgentResult(result);});
+    }
+    private void showAgentResult(JSONObject row){
+        String state=row.optString("state");
+        String text="Agent: "+row.optString("name")+"\nState: "+("STARTED".equals(state)?"Unconfirmed; no completed result was recorded.":state)+
+            "\nModel: "+row.optString("model")+"\nShared Brain references: "+row.optInt("memoryCount")+
+            "\nHandoff depth: "+row.optInt("depth")+"/"+AgentPolicy.MAX_DEPTH+
+            (row.optString("source").isEmpty()?"":"\nReceived from: "+row.optString("sourceName"))+
+            "\n\nTask:\n"+row.optString("task")+"\n\n"+row.optString("detail")+"\n\nActual response:\n"+row.optString("output");
+        ScrollView wrap=new ScrollView(this);LinearLayout body=dialogBody(wrap);TextView t=label(text,15,WHITE);t.setTextIsSelectable(true);body.addView(t);
+        AlertDialog d=new AlertDialog.Builder(this).setTitle(row.optString("name")+" · task result").setView(wrap).setNegativeButton("Close",null).create();
+        if("COMPLETED".equals(state)){
+            if(row.optInt("depth")<AgentPolicy.MAX_DEPTH)body.addView(button("Handoff / reply to another agent",()->{d.dismiss();chooseRecipient(row);}));
+            body.addView(button("Review shared Brain memory",()->{
+                d.dismiss();BrainPolicy.Memory m=new BrainPolicy.Memory();m.category="Lesson";m.title="Agent "+row.optString("name")+": "+row.optString("task");
+                m.title=m.title.substring(0,Math.min(100,m.title.length()));m.source="Reviewed agent task "+row.optString("id");m.confidence=50;
+                String lesson=row.optString("output");m.body=lesson.substring(0,Math.min(BrainPolicy.MAX_BODY,lesson.length()));m.tags="agent, shared";brainPanel=newBrainPanel();brainPanel.edit(m);
+            }));
+        }
+        if(!row.optString("source").isEmpty())body.addView(button("Open source handoff",()->{d.dismiss();openAgentTask(row.optString("source"));}));
+        body.addView(button("Back to workspace",()->{d.dismiss();openAgents();}));d.show();
+    }
+    private void chooseRecipient(JSONObject row){
+        runBrain((s,o)->agentStore.agents(o),(agents,error)->{
+            if(error!=null){alert("Handoff",error);return;}
+            List<JSONObject> other=new ArrayList<>();List<String> names=new ArrayList<>();
+            for(JSONObject a:agents)if(!a.optString("id").equals(row.optString("agent"))){other.add(a);names.add(a.optString("name"));}
+            if(other.isEmpty()){alert("Handoff","Create another named agent first.");return;}
+            new AlertDialog.Builder(this).setTitle("Send "+row.optString("name")+"'s result to…").setItems(names.toArray(new String[0]),(d,i)->agentTaskForm(other.get(i),row)).setNegativeButton("Cancel",null).show();
+        });
+    }
+
     private void saveHistory(String value){
         if(ownerKey!=null)try{history.save(ownerKey,conversationId,value);}catch(Exception ignored){ui(()->mode.setText("Text-only · local history unavailable"));}
     }
@@ -524,7 +711,7 @@ public final class ChatActivity extends Activity {
         StringBuilder b=new StringBuilder();for(byte x:digest)b.append(String.format(Locale.ROOT,"%02x",x&255));return b.toString();
     }
     private void closeEngine(){if(engine!=null){engine.close();engine=null;}threadId=null;}
-    @Override protected void onDestroy(){destroyed=true;stopRequested.set(true);if(brainPanel!=null)brainPanel.dismiss();worker.execute(()->{closeEngine();history.close();if(brainStore!=null)brainStore.close();if(labStore!=null)labStore.close();});worker.shutdown();super.onDestroy();}
+    @Override protected void onDestroy(){destroyed=true;stopRequested.set(true);if(brainPanel!=null)brainPanel.dismiss();worker.execute(()->{closeEngine();history.close();if(brainStore!=null)brainStore.close();if(labStore!=null)labStore.close();if(agentStore!=null)agentStore.close();});worker.shutdown();super.onDestroy();}
     private static final class Model {
         final String id,name,defaultEffort;final boolean isDefault;final List<String> efforts=new ArrayList<>();
         Model(JSONObject m){
