@@ -6,7 +6,7 @@ import java.io.*;
 import java.nio.charset.StandardCharsets;
 
 public class RuPolicyTest {
-    private JSONArray vec(double x,double y,double z){return new JSONArray().put(x).put(y).put(z);}
+    private JSONArray vec(double x,double y,double z)throws Exception{return new JSONArray().put(x).put(y).put(z);}
     private JSONObject args()throws Exception{return new JSONObject().put("name","NemoTest").put("position",vec(0,5,0)).put("size",vec(4,2,4)).put("color",vec(1,.5,0));}
     @Test public void constrainedPart()throws Exception{
         JSONObject a=RuPolicy.createArgs(args());assertEquals("Workspace",a.getString("parent"));assertEquals("Part",a.getString("class"));assertTrue(a.getJSONObject("properties").getBoolean("Anchored"));
