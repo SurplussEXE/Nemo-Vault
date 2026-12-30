@@ -11,6 +11,16 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk { abiFilters += providers.gradleProperty("probeAbi").orElse("x86_64").get() }
     }
+    buildTypes {
+        create("authProbe") {
+            initWith(getByName("release"))
+            isDebuggable = false
+            signingConfig = signingConfigs.getByName("debug")
+            applicationIdSuffix = ".auth"
+            versionNameSuffix = "-login-beta"
+            matchingFallbacks += "release"
+        }
+    }
     packaging { jniLibs { useLegacyPackaging = true; keepDebugSymbols += "**/libcodex_probe.so" } }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
 }

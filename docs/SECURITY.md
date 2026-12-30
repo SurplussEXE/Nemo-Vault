@@ -2,3 +2,6 @@
 The diagnostic does not request INTERNET, storage, or broad filesystem permissions. It creates a clean short-lived profile under app cache, invokes only initialize/initialized/account/read, and deletes the profile on completion. It does not read real account tokens, print raw protocol output, collect telemetry, or export data. Android's app sandbox remains in effect, but it alone is not sufficient to isolate agent-generated commands from the app's own private data. No agent tool execution is exposed until enforceable project isolation has been tested.
 
 The production design requires official App Server authentication with device-code or supported browser OAuth, engine-controlled credential storage, account-isolated local databases, explicit approvals, bounded tasks, and redacted logs. No host/proxy service, credential scraping, or shared master API keys. These are future requirements, not implemented features.
+
+## Login Beta variant
+See [LOGIN-BETA.md](LOGIN-BETA.md). It adds INTERNET only to the separate non-debuggable authentication variant. Official engine-managed device-code login is implemented for testing; actual login, token refresh, logout and TLS compatibility are not yet verified on a device. Private no-backup file credentials are engine-owned, not hardware-backed by this client. No command execution is exposed.
