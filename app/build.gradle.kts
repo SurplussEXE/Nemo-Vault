@@ -28,14 +28,25 @@ android {
             versionNameSuffix = "-chat-beta"
             matchingFallbacks += "release"
         }
+        create("brainProbe") {
+            initWith(getByName("release"))
+            isDebuggable = false
+            signingConfig = signingConfigs.getByName("debug")
+            applicationIdSuffix = ".brain"
+            versionNameSuffix = "-brain-beta"
+            matchingFallbacks += "release"
+        }
     }
     sourceSets.getByName("chatProbe").java.srcDir("src/authProbe/java")
+    sourceSets.getByName("brainProbe").java.srcDirs("src/authProbe/java", "src/chatProbe/java")
+    sourceSets.maybeCreate("testBrainProbe").java.srcDir("src/testChatProbe/java")
     packaging { jniLibs { useLegacyPackaging = true; keepDebugSymbols += "**/libcodex_probe.so" } }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
 }
 dependencies {
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
+    testImplementation("org.xerial:sqlite-jdbc:3.46.1.0")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
     androidTestImplementation("androidx.test:runner:1.6.2")
 }

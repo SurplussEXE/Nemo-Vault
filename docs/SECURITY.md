@@ -8,3 +8,6 @@ See [LOGIN-BETA.md](LOGIN-BETA.md). It adds INTERNET only to the separate non-de
 
 ## Chat Beta
 See [CHAT-BETA.md](CHAT-BETA.md). Chat is text-only using the explicitly confirmed isolated dynamic-only tool policy; no tools or local environments are registered. No fallback to ordinary agent execution. Account/workspace-scoped local transcript storage is not encrypted by this client. Real chat, sandbox, cancellation, and cross-account history isolation tests on devices remain pending.
+
+## Brain Vault Beta
+See [BRAIN-BETA.md](BRAIN-BETA.md). Memories are account/workspace-scoped, private local SQLite with FTS4, not app-level encrypted. The UI requires verified identity for operations and explicit review of context before sending it as user data. Common secret patterns are rejected, not exhaustive. No automatic training, credential memory, or privileged instruction injection. Real Android isolation, restart and retrieval tests remain pending.

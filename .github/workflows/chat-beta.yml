@@ -1,13 +1,5 @@
 name: Nemo Vault Chat Beta - ARM32 and ARM64
 on:
-  push:
-    branches: [main]
-    paths:
-      - '.github/workflows/chat-beta.yml'
-      - 'app/src/authProbe/**'
-      - 'app/src/chatProbe/**'
-      - 'app/src/testChatProbe/**'
-      - 'app/build.gradle.kts'
   workflow_dispatch:
 permissions:
   contents: read

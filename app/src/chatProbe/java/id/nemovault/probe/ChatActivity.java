@@ -31,6 +31,12 @@ public final class ChatActivity extends Activity {
     private final StringBuilder transcript=new StringBuilder();
     private int turns;
     private ChatHistory history;
+    private BrainStore brainStore;
+    private BrainPanel brainPanel;
+    private Button brainButton,saveLesson;
+    private CheckBox useMemory;
+    private String lastCompletedAnswer="";
+    private boolean sendingTurn;
     private LinearLayout root;
     private TextView status,conversation,mode;
     private Spinner models,efforts;
@@ -50,7 +56,7 @@ public final class ChatActivity extends Activity {
         status=label("Checking account and model catalog…",14,WHITE);root.addView(status);
         LinearLayout modelRow=new LinearLayout(this);modelRow.setOrientation(LinearLayout.HORIZONTAL);
         models=new Spinner(this);efforts=new Spinner(this);
-        modelRow.addView(models,new LinearLayout.LayoutParams(0,dp(48),2f));modelRow.addView(efforts,new LinearLayout.LayoutParams(0,dp(48),1f));root.addView(modelRow);
+        modelRow.addView(models,new LinearLayout.LayoutParams(0,dp(48),1.65f));modelRow.addView(efforts,new LinearLayout.LayoutParams(0,dp(48),1.35f));root.addView(modelRow);
         models.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){
             public void onItemSelected(AdapterView<?> parent,View view,int index,long id){updateEfforts(index);}
             public void onNothingSelected(AdapterView<?> p){}
@@ -58,6 +64,18 @@ public final class ChatActivity extends Activity {
         LinearLayout actions=new LinearLayout(this);
         newChat=button("New chat",()->startNew());historyButton=button("History",()->openHistory());Button back=button("Account",()->finish());
         actions.addView(newChat,new LinearLayout.LayoutParams(0,dp(48),1));actions.addView(historyButton,new LinearLayout.LayoutParams(0,dp(48),1));actions.addView(back,new LinearLayout.LayoutParams(0,dp(48),1));root.addView(actions);
+        if(getPackageName().endsWith(".brain")){
+            LinearLayout brainRow=new LinearLayout(this);
+            brainButton=button("Brain Vault",()->{brainPanel=newBrainPanel();brainPanel.show();});
+            saveLesson=button("Review last reply",()->{
+                BrainPolicy.Memory draft=new BrainPolicy.Memory();
+                draft.category="Lesson";draft.source=lastCompletedAnswer.length()>BrainPolicy.MAX_BODY?"Reviewed Codex reply (first 1600 characters)":"Reviewed Codex reply";draft.confidence=50;
+                draft.body=lastCompletedAnswer.substring(0,Math.min(lastCompletedAnswer.length(),BrainPolicy.MAX_BODY));
+                brainPanel=newBrainPanel();brainPanel.edit(draft);
+            });
+            brainRow.addView(brainButton,new LinearLayout.LayoutParams(0,dp(46),1));brainRow.addView(saveLesson,new LinearLayout.LayoutParams(0,dp(46),1));root.addView(brainRow);
+            useMemory=new CheckBox(this);useMemory.setText("Retrieve Brain memory (review before send)");useMemory.setTextColor(WHITE);useMemory.setTextSize(13);useMemory.setChecked(false);root.addView(useMemory);
+        }
         scroll=new ScrollView(this);scroll.setFillViewport(true);
         conversation=label("Send a message to the official Codex engine.",16,WHITE);conversation.setTextIsSelectable(true);scroll.addView(conversation);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         input=new EditText(this);input.setTextColor(WHITE);input.setHintTextColor(0xff999999);input.setHint("Message Codex");input.setMinLines(2);input.setMaxLines(5);
@@ -65,7 +83,7 @@ public final class ChatActivity extends Activity {
         root.addView(input,new LinearLayout.LayoutParams(-1,-2));
         LinearLayout row=new LinearLayout(this);send=button("Send",()->submit());stop=button("Stop",()->{stopRequested.set(true);stop.setEnabled(false);status.setText("Stopping…");});
         row.addView(send,new LinearLayout.LayoutParams(0,dp(50),1));row.addView(stop,new LinearLayout.LayoutParams(0,dp(50),1));root.addView(row);
-        setContentView(root);history=new ChatHistory(getApplicationContext());connect();
+        setContentView(root);history=new ChatHistory(getApplicationContext());if(brainButton!=null)brainStore=new BrainStore(getApplicationContext());connect();
     }
 
     private int dp(int n){return (int)(getResources().getDisplayMetrics().density*n+.5f);}
@@ -74,7 +92,8 @@ public final class ChatActivity extends Activity {
     private void ui(Runnable r){runOnUiThread(()->{if(!destroyed&&!isFinishing()&&!isDestroyed())r.run();});}
     private void controls(){
         send.setEnabled(ready&&!busy&&turns<20&&transcript.length()<200000);
-        stop.setEnabled(busy&&ready);
+        stop.setEnabled(busy&&ready&&sendingTurn);
+        if(brainButton!=null){boolean enabled=ready&&!busy&&ownerKey!=null;brainButton.setEnabled(enabled);saveLesson.setEnabled(enabled&&!lastCompletedAnswer.isEmpty());useMemory.setEnabled(enabled);}
         newChat.setEnabled(!busy);historyButton.setEnabled(!busy&&ready&&ownerKey!=null);
         models.setEnabled(ready&&!busy&&!threadStarted);efforts.setEnabled(ready&&!busy);input.setEnabled(ready&&!busy);
     }
@@ -126,20 +145,58 @@ public final class ChatActivity extends Activity {
         efforts.setAdapter(adapter(currentEfforts));int def=currentEfforts.indexOf(model.defaultEffort);efforts.setSelection(Math.max(0,def));
     }
 
+    private BrainPanel newBrainPanel(){
+        return new BrainPanel(this,new BrainPanel.Host(){
+            @Override public <T> void run(BrainPanel.Work<T> work,BrainPanel.Done<T> done){runBrain(work,done);}
+        });
+    }
+    private <T> void runBrain(BrainPanel.Work<T> work,BrainPanel.Done<T> done){
+        if(busy||!ready||ownerKey==null||brainStore==null){done.result(null,"Brain Vault needs a verified account and workspace.");return;}
+        busy=true;controls();final String expected=ownerKey;
+        worker.execute(()->{
+            T value=null;String error=null;boolean accountOK=false;
+            try{
+                JSONObject account=engine.account(false);
+                if(!Objects.equals(expected,storageKey(account)))throw new IOException("Account changed");
+                accountOK=true;value=work.run(brainStore,expected);
+            }catch(Exception e){
+                if(!accountOK){closeEngine();error="Account verification failed. Reconnect before using memories.";}
+                else error=e instanceof IllegalArgumentException?e.getMessage():"Local memory operation failed. No success was reported.";
+            }
+            final T result=value;final String detail=error;final boolean verified=accountOK;
+            ui(()->{busy=false;if(!verified){ready=false;if(brainPanel!=null)brainPanel.dismiss();status.setText(detail);}controls();done.result(result,detail);});
+        });
+    }
     private void submit(){
         if(!ready||busy||turns>=20||transcript.length()>=200000)return;
         String text=input.getText().toString().trim();if(text.isEmpty())return;
+        if(useMemory!=null&&useMemory.isChecked()){
+            runBrain((store,owner)->BrainPolicy.context(store.list(owner,text,"",100),text),(pack,error)->{
+                if(error!=null){status.setText(error);return;}
+                if(pack.count==0){
+                    new AlertDialog.Builder(this).setTitle("No relevant memories").setMessage("Nothing from Brain Vault will be sent. Continue?")
+                        .setNegativeButton("Cancel",null).setPositiveButton("Send",(d,w)->sendTurn(text,"",0)).show();
+                }else{
+                    ScrollView box=new ScrollView(this);TextView preview=label(pack.text.trim(),14,WHITE);preview.setTextIsSelectable(true);box.addView(preview);
+                    new AlertDialog.Builder(this).setTitle("Review "+pack.count+" memory references").setView(box).setNegativeButton("Cancel",null)
+                        .setNeutralButton("Without memory",(d,w)->sendTurn(text,"",0)).setPositiveButton("Send with memory",(d,w)->sendTurn(text,pack.text,pack.count)).show();
+                }
+            });
+        }else sendTurn(text,"",0);
+    }
+    private void sendTurn(String text,String context,int memoryCount){
+        if(!ready||busy||turns>=20||transcript.length()>=200000)return;
         int index=models.getSelectedItemPosition();if(index<0||index>=available.size())return;
         String model=available.get(index).id;
         Object selected=efforts.getSelectedItem();String effort=selected==null||"Default".equals(selected.toString())?null:selected.toString();
-        input.setText("");busy=true;stopRequested.set(false);controls();
+        input.setText("");busy=true;sendingTurn=true;stopRequested.set(false);controls();
         status.setText("Preparing isolated Codex thread…");
         worker.execute(()->{
             String stage="account/read"; ChatProtocol.Stream stream=null;
             boolean recorded=false;
             try{
                 JSONObject account=engine.account(false);
-                if(!isSignedIn(account)||!Objects.equals(liveIdentity,identity(account)))throw new IOException("Account changed");
+                if(!isSignedIn(account)||!Objects.equals(liveIdentity,identity(account))||(memoryCount>0&&!Objects.equals(ownerKey,storageKey(account))))throw new IOException("Account changed");
                 if(stopRequested.get()){ui(()->status.setText("Cancelled before sending."));return;}
                 if(threadId==null){
                     stage="thread/start — isolated mode";
@@ -151,7 +208,7 @@ public final class ChatActivity extends Activity {
                     ui(()->{threadStarted=true;mode.setText("Text-only · "+actualModel+" · isolated tools confirmed");});
                 }
                 if(stopRequested.get()){ui(()->status.setText("Cancelled before sending."));return;}
-                transcript.append("You\n").append(text).append("\n\nCodex\n");recorded=true;turns++;
+                transcript.append("You\n").append(text);if(memoryCount>0)transcript.append("\n[Sent "+memoryCount+" reviewed Brain references]");transcript.append("\n\nCodex\n");recorded=true;turns++;
                 final String base=transcript.toString();
                 saveHistory(base+"[Awaiting response]");
                 ui(()->{conversation.setText(base);status.setText("Streaming from Codex…");});
@@ -171,7 +228,7 @@ public final class ChatActivity extends Activity {
                     }
                 });
                 stage="turn/start";
-                JSONObject turn=engine.request("turn/start",ChatProtocol.turnParams(threadId,text,effort),60);
+                JSONObject turn=engine.request("turn/start",ChatProtocol.turnParams(threadId,text+context,effort),60);
                 stream.acceptStart(turn);
                 stage="response stream";
                 long deadline=SystemClock.elapsedRealtime()+180000L;
@@ -187,6 +244,7 @@ public final class ChatActivity extends Activity {
                 }
                 String finalText=stream.text();
                 String outcome=stream.status;
+                if("completed".equals(outcome))lastCompletedAnswer=finalText;
                 transcript.append(finalText.isEmpty()?"[No text returned]":finalText);
                 if(!"completed".equals(outcome))transcript.append("\n[").append("interrupted".equals(outcome)?"Interrupted":"Turn failed or unavailable").append("]");
                 transcript.append("\n\n");
@@ -198,7 +256,7 @@ public final class ChatActivity extends Activity {
                 closeEngine();ui(()->{ready=false;conversation.setText(output);status.setText("BLOCKED · "+at+"\nNo automatic retry. Start New chat to reconnect.");});
             }finally{
                 if(engine!=null)engine.setNotificationHandler(null);
-                ui(()->{busy=false;controls();});
+                ui(()->{busy=false;sendingTurn=false;controls();});
             }
         });
     }
@@ -211,7 +269,7 @@ public final class ChatActivity extends Activity {
         else reset();
     }
     private void reset(){
-        transcript.setLength(0);conversationId=UUID.randomUUID().toString();threadStarted=false;turns=0;
+        transcript.setLength(0);conversationId=UUID.randomUUID().toString();threadStarted=false;turns=0;lastCompletedAnswer="";
         conversation.setText("Send a message to the official Codex engine.");mode.setText("Text-only · Local tools disabled");status.setText("Reconnecting…");connect();
     }
     private void openHistory(){
@@ -255,7 +313,7 @@ public final class ChatActivity extends Activity {
         StringBuilder b=new StringBuilder();for(byte x:digest)b.append(String.format(Locale.ROOT,"%02x",x&255));return b.toString();
     }
     private void closeEngine(){if(engine!=null){engine.close();engine=null;}threadId=null;}
-    @Override protected void onDestroy(){destroyed=true;stopRequested.set(true);worker.execute(()->{closeEngine();history.close();});worker.shutdown();super.onDestroy();}
+    @Override protected void onDestroy(){destroyed=true;stopRequested.set(true);if(brainPanel!=null)brainPanel.dismiss();worker.execute(()->{closeEngine();history.close();if(brainStore!=null)brainStore.close();});worker.shutdown();super.onDestroy();}
     private static final class Model {
         final String id,name,defaultEffort;final boolean isDefault;final List<String> efforts=new ArrayList<>();
         Model(JSONObject m){
