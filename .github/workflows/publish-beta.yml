@@ -71,7 +71,8 @@ jobs:
           set -euo pipefail
           title="Nemo Vault Beta - Runtime Diagnostics"
           if gh release view Beta --json name,isPrerelease,isDraft,assets > release.json; then
-            jq -e --arg title "$title" '.name == $title and .isPrerelease == true and .isDraft == false' release.json
+            test "$(gh api "repos/$GH_REPO/releases/tags/Beta" --jq '.id')" = '503305213'
+            jq -e '.isPrerelease == true and .isDraft == false' release.json
             jq -r '.assets[].name' release.json > existing-assets.txt
             for asset in delivery/*; do
               if ! grep -Fxq "$(basename "$asset")" existing-assets.txt; then
@@ -91,5 +92,8 @@ jobs:
           Independent project, not endorsed by OpenAI. The app itself charges no fees. Upstream components retain their own licenses.
           NOTES
             gh release create Beta delivery/* --target "$GITHUB_SHA" --title "$title" --prerelease --notes-file notes.txt
+          fi
+          if test -z "$(gh api "repos/$GH_REPO/releases/tags/Beta" --jq '.body // ""')"; then
+            gh release edit Beta --notes "Experimental offline runtime diagnostics only. ABI Check supports installation without an engine; ARM64 Slim requires arm64-v8a. ARMv7 requires armeabi-v7a and will be added only if its build passes. Login, chat, command sandbox and on-device runtime are not verified. APKs are debug-signed. Independent project, not endorsed by OpenAI."
           fi
           gh release view Beta --json url,isPrerelease,assets --jq '{url,isPrerelease,assets: [.assets[].name]}'
