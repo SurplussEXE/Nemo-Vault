@@ -16,7 +16,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   publish:
-    if: github.event_name != 'workflow_run' || (github.event.workflow_run.id == 52665599300 && github.event.workflow_run.conclusion == 'success')
+    if: github.event_name != 'workflow_run' || (github.event.workflow_run.id == 52668245178 && github.event.workflow_run.conclusion == 'success')
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -40,14 +40,14 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
         run: |
-          state="$(gh api "repos/$GH_REPO/actions/runs/52665599300" --jq '.conclusion // "pending"')"
+          state="$(gh api "repos/$GH_REPO/actions/runs/52668245178" --jq '.conclusion // "pending"')"
           echo "state=$state" >> "$GITHUB_OUTPUT"
       - name: Download ARMv7 diagnostic only after successful build
         if: steps.armv7.outputs.state == 'success'
         uses: actions/download-artifact@v4
         with:
           name: nemo-vault-armv7-offline-diagnostic
-          run-id: 52665599300
+          run-id: 52668245178
           github-token: ${{ secrets.GITHUB_TOKEN }}
           path: artifacts/armv7
       - name: Verify checksums and prepare standalone APKs
