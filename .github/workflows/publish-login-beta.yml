@@ -1,0 +1,80 @@
+name: Publish v0.2.0-login-beta
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/publish-login-beta.yml'
+  workflow_dispatch:
+permissions:
+  actions: read
+  contents: write
+concurrency:
+  group: nemo-vault-login-beta-release
+  cancel-in-progress: false
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+      TAG: v0.2.0-login-beta
+      BUILD_SHA: 8b88389b7be38e0d5cd62ab1edc63934426ab2a7
+    steps:
+      - name: Verify pinned completed build
+        run: |
+          gh api "repos/$GH_REPO/actions/runs/52672735939" | jq -e --arg sha "$BUILD_SHA" '.conclusion == "success" and .head_sha == $sha'
+      - uses: actions/download-artifact@v4
+        with:
+          name: nemo-vault-armv7-login-beta
+          run-id: 52672735939
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: artifacts/armv7
+      - uses: actions/download-artifact@v4
+        with:
+          name: nemo-vault-arm64-login-beta
+          run-id: 52672735939
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: artifacts/arm64
+      - name: Verify artifact integrity
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p delivery
+          for abi in armv7 arm64; do
+            (cd "artifacts/$abi" && sha256sum -c SHA256SUMS)
+            name="Nemo-Vault-$abi-login-beta.apk"
+            unzip -tq "artifacts/$abi/$name"
+            cp "artifacts/$abi/$name" "delivery/$name"
+            (cd delivery && sha256sum "$name" > "$name.sha256")
+          done
+          ls -lh delivery
+      - name: Create new prerelease without changing existing Beta
+        shell: bash
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" --json isDraft,isPrerelease,assets > current.json 2>/dev/null; then
+            jq -e '.isPrerelease == true and .isDraft == true and (.assets | length == 0)' current.json
+            test "$(gh api "repos/$GH_REPO/releases/tags/$TAG" --jq '.target_commitish')" = "$BUILD_SHA"
+          else
+            cat > notes.txt <<'NOTES'
+          ## Milestone 0.2 — Login Beta
+
+          The native Codex runtime probe passed on the owner's physical ARM32 Android 13 phone. Both login APKs now build using the previously verified engine artifacts.
+
+          - Official App Server ChatGPT device-code authorization
+          - Engine-managed local credentials, account status, plan, refresh, logout and usage checks
+          - Separate, non-debuggable authentication test application
+          - ARM32 (armeabi-v7a) and ARM64 (arm64-v8a) APKs with SHA-256 checksums
+
+          ### Installation
+          Download the matching APK directly. For a 32-bit Android OS, choose armv7 even if the CPU hardware itself is 64-bit capable. The earlier offline diagnostic remains in the Beta tag.
+
+          ### Important limitations
+          Authentication, TLS, account persistence and usage retrieval still require real-device testing. This is a personal local experimental client, not a finished AI workspace. Chat, agent execution, MCP, Brain Vault and sandbox verification are not included. Never share the one-time device code or credentials. Respect account and workspace restrictions. These APKs are non-debuggable but use an ephemeral CI debug signing key, so later updates may require reinstalling. Independent project, not endorsed by OpenAI. Nemo Vault charges no fees; OpenAI manages Codex access and applicable usage charges.
+          NOTES
+            gh release create "$TAG" --target "$BUILD_SHA" --title "Nemo Vault v0.2.0 — Login Beta" --prerelease --draft --notes-file notes.txt
+          fi
+          gh release upload "$TAG" delivery/*
+          gh release edit "$TAG" --draft=false --prerelease
+          gh release view "$TAG" --json url,isPrerelease,isDraft,assets --jq '{url,isPrerelease,isDraft,assets: [.assets[].name]}'
