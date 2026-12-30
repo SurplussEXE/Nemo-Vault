@@ -7,18 +7,35 @@
 
 Project motto and intended milestone — not a claim that the runtime is working yet.
 
-Nemo Vault is a private, independent Android-native AI workspace in development, inspired by agentic IDE workflows. It is not Google Antigravity or an official OpenAI application. Source access and any distribution require owner approval.
+Nemo Vault is an independent Android-native AI workspace in development, inspired by agentic IDE workflows. It is not Google Antigravity or an official OpenAI application. This repository is publicly visible for owner-authorized development and testing; public visibility does not grant permission to reuse the owner's original work.
+
+## ⚠️ OWNER PERMISSION REQUIRED — ALL RIGHTS RESERVED
+
+**Owner: [SurplussEXE](https://github.com/SurplussEXE).**
+
+The original Nemo Vault application code, branding, artwork, documentation and project-specific assets are reserved for the owner and authorized collaborators. **Unauthorized use is strictly prohibited.**
+
+Without the owner's explicit prior written permission, do not:
+
+- Use, copy, reuse, build, modify, adapt or create derivative versions of the owner's original Nemo Vault project material.
+- Repackage, redistribute, mirror, sell, publish or release the owner's original project files, APKs or modified builds.
+- Present Nemo Vault or its original assets as your own work, or imply affiliation with the owner.
+- Distribute the owner-authorized Beta diagnostic APKs to others, or use them outside the authorized testing scope.
+
+Requests must be made to the owner before proceeding. Silence, a public repository, an accessible APK, or attribution alone does not constitute owner authorization. Requests without explicit approval are denied.
+
+**Scope:** These restrictions cover only the owner's original Nemo Vault material to the extent permitted by applicable law. They do not restrict independent work, third-party software (including the official Codex engine), rights supplied by upstream licenses, or earlier valid licensing grants. See [LICENSE](LICENSE) for the existing notice. The project is not offered as open-source under a new license.
 
 ## Milestone 0 — standalone runtime feasibility
-This is a real **offline runtime diagnostic**, not the finished AI workspace. It embeds an unmodified official Codex App Server Linux MUSL release candidate, attempts to launch it from the Android package in the regular Android app sandbox, and checks JSONL initialization and the clean account state. Linux binaries are not assumed Android-compatible. No external runtime, host, Termux, root, authentication or AI calls are used by this diagnostic.
+This is a real **offline runtime diagnostic**, not the finished AI workspace. The original probe embeds an official Codex App Server Linux MUSL release candidate; the newer ARM64 probe packages the pinned upstream engine cross-compiled for Android Bionic with recorded compatibility patches. The diagnostic attempts to launch the engine from the Android package in the regular Android app sandbox and checks JSONL initialization and the clean account state. Linux binaries are not assumed Android-compatible. No external runtime, host, Termux, root, authentication or AI calls are used by this diagnostic.
 
 - Local isolated Linux protocol smoke test: passed (Codex 0.172.0-alpha.2).
 - Android emulator and installation: verified; the Linux MUSL engine fails handshake (exit 159).
-- Native ARM64 compilation: reached MXC SDK desktop-only platform restriction after OpenSSL workaround; not yet successful.
+- Native ARM64 compilation, linking, APK packaging and integrity checks: passed in CI. On-device ARM64 engine startup remains unverified.
 - Login, streaming, command sandbox, Brain Vault and training: not implemented/verified.
-- ARM64: candidate fetch only; no hardware test. ARM32: no supported official candidate verified.
+- ARM32 (`armeabi-v7a`): in development. ABI-only checker installed and confirmed ARM32 on an Android 13 test phone; the ARM32 engine is not yet verified. No ARM32 runtime APK exists until its build passes.
 
-## Build diagnostic (development computer or CI only)
+## Build diagnostic (owner-authorized developers only)
 Install JDK 17, Gradle 8.10.2, Android SDK platform 35 and build-tools 35.0.0. Run:
 ```sh
 bash tools/fetch-engine.sh x86_64
@@ -35,4 +52,4 @@ Use an x86_64 Android emulator, API 30. CI builds the diagnostic and tests a rea
 
 No secret tokens in this app. No paid service or proxy. No disabling sandbox to solve compatibility. Nemo Vault is not endorsed by OpenAI. See [security and privacy](docs/SECURITY.md) and [runtime gate](docs/RUNTIME.md).
 
-Nemo Vault's new original development is private and not licensed for public redistribution. Earlier licensing grants are not retroactively revoked. Third-party code, including Codex, remains under its respective upstream licenses; see [LICENSE](LICENSE) and [historical Apache license text](LICENSE-APACHE-2.0.txt).
+Nemo Vault's new original material is reserved for owner-authorized use and is not licensed for general public redistribution. Earlier licensing grants are not retroactively revoked. Third-party code, including Codex, remains under its respective upstream licenses; see [LICENSE](LICENSE) and [historical Apache license text](LICENSE-APACHE-2.0.txt).
