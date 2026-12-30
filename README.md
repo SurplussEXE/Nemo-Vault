@@ -3,6 +3,10 @@
 # Nemo Vault
 **A brain that grows with you.**
 
+> **PROJECT ON HOLD — v0.10.0 is the final release for now.**
+>
+> As of December 30, 2026, active development is paused at the [v0.10.0 UI Beta](https://github.com/SurplussEXE/Nemo-Vault/releases/tag/v0.10.0-ui-beta). Both ARM32 and ARM64 APKs remain available for owner-authorized testing. No v0.11 release, further updates, or resumption date are currently planned. This is a beta milestone, not a stable production release.
+
 > **AFTER ALL RED , ALL ERRORS. HERE WE HAVE NATIVE ANDROID ANTIGRAVITY MOBILE**
 
 Project motto and intended milestone — not a claim of an official Antigravity port or a finished IDE.
@@ -44,7 +48,8 @@ This notice does not restrict independently developed software with similar func
 - **v0.7 Developer Studio / RuStudio MCP beta:** user-selected text editor, export copy, HTTPS MCP relay, isolated agent read tools and individually approved Part creation; owner reported working; exact physical tool evidence remains pending. See [Studio Beta](docs/STUDIO-BETA.md).
 - **v0.8 Agentic Workspace:** expanded reviewed RuStudio tools, one optional automatic Reviewer turn, compact Workspace menu and account-bound Brain export/import; owner showed successful RuStudio MCP reads and orange NemoTest Part on ARM32. Expanded feature verification remains pending. See [Workspace Beta](docs/WORK-BETA.md).
 - **v0.9 Intelligent Agent Workspace:** direct Agent Mode, bounded four-stage team, session permission manager, live scene evaluation and relationship links; physical validation pending. See [Team Beta](docs/TEAM-BETA.md).
-- Git, terminal, full project editing, OAuth-only MCP and command sandbox remain future work.
+- **v0.10.0 Native UI Beta:** ARM32 and ARM64 builds, CI unit tests and APK verification passed. Released as the final milestone for now. Physical-device UI and MCP verification remain pending; stable release signing was not completed.
+- Git, terminal, full project editing, OAuth-only MCP and command sandbox remain unimplemented; development is paused.
 
 Earlier Linux MUSL engine candidate failed the Android handshake and is not the native engine now used.
 
@@ -57,7 +62,10 @@ gradle :app:connectedDebugAndroidTest
 ```
 Use an x86_64 Android emulator, API 30. CI builds the diagnostic and tests a real child process. A failed test is a blocker, not a passing milestone. The experimental ARM64 candidate can be prepared with `bash tools/fetch-engine.sh arm64-v8a` and `gradle -PprobeAbi=arm64-v8a :app:assembleDebug`; do not distribute as supported without testing.
 
-## Roadmap
+## Historical roadmap (paused)
+
+The following reflects earlier plans, not active development or a commitment to future releases.
+
 1. v0.1 Native runtime; v0.2 official engine-controlled login.
 2. v0.3 Real text-only Codex chat; validate actual streaming on device.
 3. v0.4 Brain Vault and Brain Map.
@@ -70,7 +78,7 @@ No embedded credentials; Codex manages account tokens in private app storage. No
 Nemo Vault's new original material is reserved for owner-authorized use and is not licensed for general public redistribution. Earlier licensing grants are not retroactively revoked. Third-party code, including Codex, remains under its respective upstream licenses; see [LICENSE](LICENSE) and [historical Apache license text](LICENSE-APACHE-2.0.txt).
 
 
-## v0.10 — Native UI beta
+## v0.10.0 — Native UI beta (final release for now)
 
 - Compact setup and floating workspace navigation; native black/white theme with turquoise Nemo branding and supplied crab icon.
 - Selectable basic Markdown styling for streamed chat (source punctuation preserved), real Agent history counts, Brain Map empty-state guidance, clearer MCP status and editor character counter.
