@@ -27,8 +27,22 @@ public final class MainActivity extends Activity {
         text(layout,"Runtime compatibility diagnostic",20,0xffffffff);
         text(layout,"We follow OpenAI’s ChatGPT usage policies.\n\nPrivate project. Free to use. Powered by Codex.\n\nNemo Vault charges no fees. Codex access, usage limits, and any applicable subscription or AI usage charges are managed by OpenAI.",14,0xffdddddd);
         text(layout,"Independent project, not endorsed by OpenAI. This offline diagnostic uses a fresh temporary engine profile and does not access credentials, conversations or personal files.",14,0xffbbbbbb);
+        String[] abis=android.os.Build.SUPPORTED_ABIS;
+        boolean arm64=java.util.Arrays.asList(abis).contains("arm64-v8a");
+        boolean arm32=java.util.Arrays.asList(abis).contains("armeabi-v7a");
+        boolean packaged=new java.io.File(getApplicationInfo().nativeLibraryDir,"libcodex_probe.so").isFile();
+        long freeMiB=new android.os.StatFs(getFilesDir().getAbsolutePath()).getAvailableBytes()/(1024L*1024L);
+        text(layout,"Device: "+android.os.Build.MANUFACTURER+" "+android.os.Build.MODEL+
+            "\nAndroid "+android.os.Build.VERSION.RELEASE+" (API "+android.os.Build.VERSION.SDK_INT+")"+
+            "\nSupported ABIs: "+java.util.Arrays.toString(abis)+
+            "\nARM64 supported: "+(arm64?"YES":"NO")+
+            "\nARM32 supported: "+(arm32?"YES":"NO")+
+            "\nFree internal storage: "+freeMiB+" MiB",15,0xffdddddd);
         Button button=new Button(this); button.setText("Test packaged Codex engine"); layout.addView(button);
-        TextView status=text(layout,"Not tested. Login disabled until runtime and sandbox are validated.",15,0xffff711d);
+        String initial=packaged?"Not tested. Login disabled until runtime and sandbox are validated.":
+            "ABI checker only — no engine is included. "+(arm64?"This OS supports ARM64. Try the ARM64 runtime APK.":arm32?"This OS supports ARM32 but not ARM64. An ARM32 engine port is required.":"This OS does not report an ARM ABI.");
+        TextView status=text(layout,initial,15,0xffff711d);
+        button.setEnabled(packaged);
         button.setOnClickListener(v->{
             button.setEnabled(false); status.setText("Testing engine process…");
             executor.execute(()->{
