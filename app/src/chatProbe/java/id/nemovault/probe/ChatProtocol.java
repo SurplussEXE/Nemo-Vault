@@ -33,10 +33,12 @@ final class ChatProtocol {
     }
     static final class Stream {
         final String thread;
+        final boolean dynamic;
         String turn, status;
         int characters;
         final Map<String,String> items=new LinkedHashMap<>();
-        Stream(String thread){this.thread=thread;}
+        Stream(String thread){this(thread,false);}
+        Stream(String thread,boolean dynamic){this.thread=thread;this.dynamic=dynamic;}
         private void bind(String id) throws IOException {
             if(id==null || id.isEmpty())throw new IOException("Missing turn identity");
             if(turn!=null && !turn.equals(id))throw new IOException("Unexpected turn identity");
@@ -78,6 +80,8 @@ final class ChatProtocol {
             String type=item.optString("type");
             if("agentMessage".equals(type)){
                 if(completed)set(item.getString("id"),item.optString("text",""));
+            }else if(dynamic&&"dynamicToolCall".equals(type)&&RuPolicy.known(item.optString("tool"))&&(item.isNull("namespace")||item.optString("namespace").isEmpty())){
+                // Only the narrow, client-validated RuStudio dynamic tool items are allowed.
             }else if(!("userMessage".equals(type)||"reasoning".equals(type)||"plan".equals(type)||"contextCompaction".equals(type))){
                 throw new IOException("Unexpected item in isolated chat");
             }

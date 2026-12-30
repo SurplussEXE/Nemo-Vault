@@ -23,6 +23,14 @@ final class AuthEngine implements AutoCloseable {
     private JSONObject earlyCompletion;
     interface NotificationHandler { void onNotification(JSONObject event) throws Exception; }
     private NotificationHandler handler;
+    interface DynamicHandler { JSONObject handle(JSONObject request) throws Exception; }
+    private DynamicHandler dynamicHandler;
+    void setDynamicHandler(DynamicHandler h){dynamicHandler=h;}
+    private boolean handleDynamic(JSONObject msg)throws Exception{
+        if(dynamicHandler==null||!"item/tool/call".equals(msg.optString("method")))return false;
+        JSONObject result=dynamicHandler.handle(msg.getJSONObject("params"));
+        send(new JSONObject().put("id",msg.get("id")).put("result",result));return true;
+    }
     void setNotificationHandler(NotificationHandler handler) { this.handler = handler; }
 
     AuthEngine(Context context) throws Exception {
@@ -160,6 +168,7 @@ final class AuthEngine implements AutoCloseable {
             // Never accept server-initiated tool or approval requests in the auth-only build.
             if (msg.has("method")) {
                 if (msg.has("id")) {
+                    if(handleDynamic(msg))continue;
                     send(new JSONObject().put("id", msg.get("id")).put("error",
                         new JSONObject().put("code", -32601).put("message", "Not supported by text-only client")));
                     if (handler != null) throw new IOException("Unexpected server request in text-only chat");
@@ -181,6 +190,7 @@ final class AuthEngine implements AutoCloseable {
         JSONObject msg = receive(500);
         if (msg == null || !msg.has("method")) return;
         if (msg.has("id")) {
+            if(handleDynamic(msg))return;
             send(new JSONObject().put("id", msg.get("id")).put("error", new JSONObject().put("code",-32601).put("message","Unsupported server request")));
             throw new IOException("Unexpected server request in text-only chat");
         }
