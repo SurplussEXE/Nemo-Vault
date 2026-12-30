@@ -5,7 +5,7 @@
 
 > **PROJECT ON HOLD — v0.10.0 is the final release for now.**
 >
-> As of December 30, 2026, active development is paused at the [v0.10.0 UI Beta](https://github.com/SurplussEXE/Nemo-Vault/releases/tag/v0.10.0-ui-beta). Both ARM32 and ARM64 APKs remain available for owner-authorized testing. No v0.11 release, further updates, or resumption date are currently planned. This is a beta milestone, not a stable production release.
+> As of December 30, 2026, active development is paused at the [v0.10.0 UI Beta](https://github.com/SurplussEXE/Nemo-Vault/releases/tag/v0.10.0-ui-beta). Both ARM32 and ARM64 APKs remain available for owner-authorized testing. No v0.11 release or resumption date has been announced. The repository remains open for possible future development. This is a beta milestone, not a stable production release.
 
 > **AFTER ALL RED , ALL ERRORS. HERE WE HAVE NATIVE ANDROID ANTIGRAVITY MOBILE**
 
@@ -84,3 +84,21 @@ Nemo Vault's new original material is reserved for owner-authorized use and is n
 - Selectable basic Markdown styling for streamed chat (source punctuation preserved), real Agent history counts, Brain Map empty-state guidance, clearer MCP status and editor character counter.
 - ARMv7/ARM64 CI builds use the existing team app ID. The previous workflow used debug signing, so an in-place update is not guaranteed. Export Brain memories first; skills and chat history are not transferred by this backup.
 - Live device tests remain pending.
+
+---
+
+## Until We Meet Again, Nemo. 🦀
+
+What began as a simple question — *could an Android phone become a real AI workspace?* — grew into something worth remembering. From failed builds and red errors to a working native runtime, Brain Vault, collaborating agents, and RuStudio MCP, every small breakthrough mattered.
+
+Nemo Vault may not have reached its final destination, but v0.10.0 is proof of how far an idea can go when we refuse to give up on it.
+
+For now, it is time to rest. This is not goodbye, and this repository will remain unarchived. If the curiosity returns, the journey can begin again right here.
+
+Thank you for being part of the journey.
+
+**A brain that grows with you. A dream that can always be awakened.**
+
+*See you when the tide comes back, Nemo.*
+
+— SurplussEXE · December 30, 2026
