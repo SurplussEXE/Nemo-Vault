@@ -21,6 +21,9 @@ final class AuthEngine implements AutoCloseable {
     private static final Object EOF = new Object();
     private int nextId = 0;
     private JSONObject earlyCompletion;
+    interface NotificationHandler { void onNotification(JSONObject event) throws Exception; }
+    private NotificationHandler handler;
+    void setNotificationHandler(NotificationHandler handler) { this.handler = handler; }
 
     AuthEngine(Context context) throws Exception {
         File binary = new File(context.getApplicationInfo().nativeLibraryDir, "libcodex_probe.so");
@@ -100,9 +103,13 @@ final class AuthEngine implements AutoCloseable {
         return b.length() == 0 ? null : b.toString();
     }
 
-    void initialize() throws Exception {
-        JSONObject client = new JSONObject().put("name", "nemo_vault").put("title", "Nemo Vault").put("version", "0.2.0");
-        request("initialize", new JSONObject().put("clientInfo", client), 45);
+    void initialize() throws Exception { initialize(false); }
+
+    void initialize(boolean chat) throws Exception {
+        JSONObject client = new JSONObject().put("name", "nemo_vault").put("title", "Nemo Vault").put("version", chat ? "0.3.0" : "0.2.0");
+        JSONObject params = new JSONObject().put("clientInfo", client);
+        if (chat) params.put("capabilities", new JSONObject().put("experimentalApi", true));
+        request("initialize", params, 45);
         send(new JSONObject().put("method", "initialized"));
     }
 
@@ -141,7 +148,7 @@ final class AuthEngine implements AutoCloseable {
     void logout() throws Exception { request("account/logout", null, 60); }
     JSONObject limits() throws Exception { return request("account/rateLimits/read", null, 60); }
 
-    private JSONObject request(String method, JSONObject params, int seconds) throws Exception {
+    JSONObject request(String method, JSONObject params, int seconds) throws Exception {
         int id = ++nextId;
         JSONObject message = new JSONObject().put("id", id).put("method", method);
         if (params != null) message.put("params", params);
@@ -154,9 +161,12 @@ final class AuthEngine implements AutoCloseable {
             if (msg.has("method")) {
                 if (msg.has("id")) {
                     send(new JSONObject().put("id", msg.get("id")).put("error",
-                        new JSONObject().put("code", -32601).put("message", "Not supported by auth-only client")));
+                        new JSONObject().put("code", -32601).put("message", "Not supported by text-only client")));
+                    if (handler != null) throw new IOException("Unexpected server request in text-only chat");
                 } else if ("account/login/completed".equals(msg.optString("method"))) {
                     earlyCompletion = msg;
+                } else if (handler != null) {
+                    handler.onNotification(msg);
                 }
                 continue;
             }
@@ -165,6 +175,16 @@ final class AuthEngine implements AutoCloseable {
             return msg.getJSONObject("result");
         }
         throw new TimeoutException("request timeout");
+    }
+
+    void pumpNotification() throws Exception {
+        JSONObject msg = receive(500);
+        if (msg == null || !msg.has("method")) return;
+        if (msg.has("id")) {
+            send(new JSONObject().put("id", msg.get("id")).put("error", new JSONObject().put("code",-32601).put("message","Unsupported server request")));
+            throw new IOException("Unexpected server request in text-only chat");
+        }
+        if (handler != null) handler.onNotification(msg);
     }
 
     private JSONObject receive(long millis) throws Exception {

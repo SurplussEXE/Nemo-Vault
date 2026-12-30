@@ -16,7 +16,7 @@ public final class AuthActivity extends Activity {
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final AtomicBoolean cancel = new AtomicBoolean();
     private TextView status, code, usage;
-    private Button login, browser, refresh, logout, limits, stop;
+    private Button login, browser, refresh, logout, limits, stop, chat;
     private boolean busy = false, signedIn = false, known = false;
     private volatile boolean destroyed = false;
     private volatile AuthEngine active;
@@ -43,7 +43,7 @@ public final class AuthActivity extends Activity {
         text(panel,"A brain that grows with you.",18,0xffff711d);
         text(panel,"ChatGPT sign-in · personal runtime test",19,0xffffffff);
         text(panel,"We follow OpenAI’s ChatGPT usage policies.\nFree to use. Powered by Codex.\nNemo Vault charges no fees. Codex access, usage limits and any applicable subscription or AI usage charges are managed by OpenAI.",14,0xffdddddd);
-        text(panel,"Independent project; not endorsed by OpenAI. Official device-code authorization only. Your password stays in the browser; local credentials are managed by Codex in this app's private, non-backup storage. Chat and command sandbox are not enabled.",14,0xffbbbbbb);
+        text(panel,"Independent project; not endorsed by OpenAI. Official device-code authorization only. Your password stays in the browser; local credentials are managed by Codex in this app's private, non-backup storage. Command execution and project tools are not enabled.",14,0xffbbbbbb);
         text(panel,"Android "+android.os.Build.VERSION.RELEASE+" · "+java.util.Arrays.toString(android.os.Build.SUPPORTED_ABIS),13,0xffbbbbbb);
         status = text(panel,"Checking engine…",17,0xffffffff);
         login = button(panel,"Continue with ChatGPT",()->start("login"));
@@ -66,6 +66,11 @@ public final class AuthActivity extends Activity {
             .setTitle("Sign out of Nemo Vault?")
             .setMessage("Codex will remove its saved authorization for this app.")
             .setNegativeButton("Cancel",null).setPositiveButton("Sign out",(d,w)->start("logout")).show());
+        if (getPackageName().endsWith(".chat")) {
+            chat = button(panel,"Open Codex Chat",()->{
+                if (!busy && signedIn) startActivity(new Intent().setClassName(getPackageName(),"id.nemovault.probe.ChatActivity"));
+            });
+        }
         usage = text(panel,"",14,0xffdddddd);
         setContentView(scroll);
         controls();
@@ -166,7 +171,7 @@ public final class AuthActivity extends Activity {
         String plan = chat ? account.optString("planType","not reported") : "";
         if (!plan.matches("[A-Za-z0-9_-]{1,40}")) plan="not reported";
         final String message = (prefix.isEmpty() ? "" : prefix+"\n") + (chat
-            ? "SIGNED IN · ChatGPT\nPlan: "+plan+"\nConfirmed by account/read. Chat and sandbox are still unverified."
+            ? "SIGNED IN · ChatGPT\nPlan: "+plan+"\nConfirmed by account/read. Command sandbox remains unverified."
             : recognized ? "SIGNED OUT · Ready for ChatGPT login." : "Account state unsupported or unknown. No tasks may run.");
         ui(()->{known=recognized;signedIn=chat;status.setText(message);});
     }
@@ -186,6 +191,7 @@ public final class AuthActivity extends Activity {
     }
 
     private void controls() {
+        if (chat != null) chat.setEnabled(!busy && signedIn);
         login.setEnabled(!busy && known && !signedIn);
         refresh.setEnabled(!busy);
         logout.setEnabled(!busy && (signedIn || !known));

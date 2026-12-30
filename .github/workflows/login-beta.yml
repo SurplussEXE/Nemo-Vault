@@ -1,11 +1,5 @@
 name: Nemo Vault Login Beta - ARM32 and ARM64
 on:
-  push:
-    branches: [main]
-    paths:
-      - '.github/workflows/login-beta.yml'
-      - 'app/src/authProbe/**'
-      - 'app/build.gradle.kts'
   workflow_dispatch:
 permissions:
   contents: read

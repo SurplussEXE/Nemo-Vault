@@ -5,3 +5,6 @@ The production design requires official App Server authentication with device-co
 
 ## Login Beta variant
 See [LOGIN-BETA.md](LOGIN-BETA.md). It adds INTERNET only to the separate non-debuggable authentication variant. Official engine-managed device-code login is implemented for testing; actual login, token refresh, logout and TLS compatibility are not yet verified on a device. Private no-backup file credentials are engine-owned, not hardware-backed by this client. No command execution is exposed.
+
+## Chat Beta
+See [CHAT-BETA.md](CHAT-BETA.md). Chat is text-only using the explicitly confirmed isolated dynamic-only tool policy; no tools or local environments are registered. No fallback to ordinary agent execution. Account/workspace-scoped local transcript storage is not encrypted by this client. Real chat, sandbox, cancellation, and cross-account history isolation tests on devices remain pending.
