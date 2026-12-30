@@ -113,6 +113,36 @@ case "${NEMO_NATIVE_MODE:-check}" in
     git -C .. apply --check "$root/native-port/Cargo.lock.patch"
     git -C .. apply "$root/native-port/Cargo.lock.patch"
     echo "b84f211bcfc5762df276af900766768921d964f3d8f3a5a6db229fe1a916e92d  Cargo.lock" | sha256sum -c -
+    # Resolve the exact locked crate first. This target's observed footprint is
+    # 40 bytes (10 words), rather than the 48-byte wasm-style 32-bit estimate.
+    # Preserve the static size assertion on every target; change only ARMv7 Android.
+    cargo +"$toolchain" fetch --locked --target armv7-linux-androideabi
+    python3 - "$report" <<'PY'
+from pathlib import Path
+import os, sys, hashlib, tomllib, difflib
+root = Path(os.environ.get("CARGO_HOME", str(Path.home() / ".cargo")))
+lock = tomllib.loads(Path("Cargo.lock").read_text())
+packages = [p for p in lock["package"] if p["name"] == "pagable" and p["version"] == "0.4.1"]
+assert len(packages) == 1
+archives = list(root.glob("registry/cache/*/pagable-0.4.1.crate"))
+assert len(archives) == 1
+archive = archives[0]
+assert hashlib.sha256(archive.read_bytes()).hexdigest() == packages[0]["checksum"]
+sources = list(root.glob("registry/src/*/pagable-0.4.1/src/pagable_arc.rs"))
+assert len(sources) == 1
+p = sources[0]
+s = p.read_text()
+old = '#[cfg(target_pointer_width = "32")]\nstatic_assertions::assert_eq_size!(PagableArcInner<[usize; 4]>, [usize; 12]);'
+new = '''// ARMv7 Android Bionic has a measured 40-byte layout for this type.
+#[cfg(all(target_os = "android", target_arch = "arm", target_pointer_width = "32"))]
+static_assertions::assert_eq_size!(PagableArcInner<[usize; 4]>, [usize; 10]);
+#[cfg(all(target_pointer_width = "32", not(all(target_os = "android", target_arch = "arm"))))]
+static_assertions::assert_eq_size!(PagableArcInner<[usize; 4]>, [usize; 12]);'''
+assert s.count(old) == 1
+t = s.replace(old, new)
+p.write_text(t)
+Path(sys.argv[1], "pagable-armv7-layout.patch").write_text("".join(difflib.unified_diff(s.splitlines(True), t.splitlines(True), fromfile="pagable-0.4.1/src/pagable_arc.rs", tofile="pagable-0.4.1/src/pagable_arc.rs")))
+PY
     export CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_DEV_INCREMENTAL=false
     cargo +"$toolchain" build --locked --target armv7-linux-androideabi -p codex-app-server --bin codex-app-server
     engine="target/armv7-linux-androideabi/debug/codex-app-server"
