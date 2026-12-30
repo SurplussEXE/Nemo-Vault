@@ -1,0 +1,95 @@
+name: Publish Nemo Vault Beta diagnostic APKs
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/publish-beta.yml'
+  workflow_dispatch:
+  workflow_run:
+    workflows: ["Android ARMv7 native executable and diagnostic APK"]
+    types: [completed]
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: nemo-vault-beta-release
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.event_name != 'workflow_run' || (github.event.workflow_run.id == 52661842006 && github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Download verified ABI checker
+        uses: actions/download-artifact@v4
+        with:
+          name: nemo-vault-abi-check
+          run-id: 52661506302
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: artifacts/abi
+      - name: Download verified ARM64 slim diagnostic
+        uses: actions/download-artifact@v4
+        with:
+          name: nemo-vault-arm64-runtime-slim
+          run-id: 52661506302
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: artifacts/arm64
+      - name: Check the pinned ARMv7 build
+        id: armv7
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          state="$(gh api "repos/$GH_REPO/actions/runs/52661842006" --jq '.conclusion // "pending"')"
+          echo "state=$state" >> "$GITHUB_OUTPUT"
+      - name: Download ARMv7 diagnostic only after successful build
+        if: steps.armv7.outputs.state == 'success'
+        uses: actions/download-artifact@v4
+        with:
+          name: nemo-vault-armv7-offline-diagnostic
+          run-id: 52661842006
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: artifacts/armv7
+      - name: Verify checksums and prepare standalone APKs
+        run: |
+          set -euo pipefail
+          mkdir -p delivery
+          for dir in artifacts/*; do
+            (cd "$dir" && sha256sum -c SHA256SUMS)
+            for apk in "$dir"/*.apk; do
+              unzip -tq "$apk"
+              cp "$apk" delivery/
+            done
+          done
+          (cd delivery; for apk in *.apk; do sha256sum "$apk" > "$apk.sha256"; done)
+          ls -lh delivery/
+      - name: Publish or append assets to Beta prerelease
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          title="Nemo Vault Beta - Runtime Diagnostics"
+          if gh release view Beta --json name,isPrerelease,isDraft,assets > release.json; then
+            jq -e --arg title "$title" '.name == $title and .isPrerelease == true and .isDraft == false' release.json
+            jq -r '.assets[].name' release.json > existing-assets.txt
+            for asset in delivery/*; do
+              if ! grep -Fxq "$(basename "$asset")" existing-assets.txt; then
+                gh release upload Beta "$asset"
+              fi
+            done
+          else
+            cat > notes.txt <<'NOTES'
+          Experimental Android runtime diagnostics, NOT the finished Nemo Vault AI workspace.
+
+          - **ABI Check:** small offline app for checking whether a phone supports ARM64 or ARM32.
+          - **ARM64 Runtime Slim:** native arm64-v8a Codex App Server diagnostic.
+          - **ARMv7 Runtime Probe:** 32-bit armeabi-v7a diagnostic, available only once its separate native build passes.
+
+          Download the relevant APK directly (no ZIP extraction required). Android 8.0+ target; matching ABI and sufficient storage required. Builds are debug-signed. On-device engine startup, ChatGPT login, chat and command sandbox remain unverified. No credentials or AI tasks are handled in these offline diagnostics.
+
+          Independent project, not endorsed by OpenAI. The app itself charges no fees. Upstream components retain their own licenses.
+          NOTES
+            gh release create Beta delivery/* --target "$GITHUB_SHA" --title "$title" --prerelease --notes-file notes.txt
+          fi
+          gh release view Beta --json url,isPrerelease,assets --jq '{url,isPrerelease,assets: [.assets[].name]}'
